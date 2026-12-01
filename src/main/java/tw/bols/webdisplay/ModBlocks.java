@@ -23,7 +23,7 @@ public final class ModBlocks {
 
     public static final Block WEB_DISPLAY = register(
             createBlockItemId("web_display"),
-            Block::new,
+            WebDisplayBlock::new,
             BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).strength(3.5F)
     );
 

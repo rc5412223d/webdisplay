@@ -3,7 +3,7 @@
   "id": "webdisplay",
   "version": "${version}",
   "name": "WebDisplay",
-  "description": "A placeable in-world display with a Chromium browser integration roadmap.",
+  "description": "A placeable Minecraft display block powered by an embedded Chromium browser.",
   "authors": ["Bols"],
   "contact": {
     "sources": "https://github.com/rc5412223d/webdisplay"

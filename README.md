@@ -1,16 +1,23 @@
 # WebDisplay
 
-Minecraft 26.3 Fabric mod — a placeable display block and embedded Chromium browser foundation.
+Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Chromium.
 
-## Current milestone: 0.2.0
+## Current milestone: 0.2.1
 
 - Placeable Web Display block and item.
 - Client URL-entry screen with strict HTTP(S)-only validation.
 - JCEF / Chromium runtime initialized in off-screen rendering mode.
-- Browser paint callbacks copy BGRA frames into a thread-safe frame snapshot.
+- Browser paint callbacks capture BGRA frames.
+- Captured frames are converted into a Minecraft dynamic texture on the client tick.
+- The dynamic texture is rendered on the north face of every Web Display block on that client.
 - JCEF is included as a nested client library; native Windows binaries are downloaded to `webdisplay/jcef` on first browser launch.
 
-**Still in development:** The captured Chromium frame is not yet uploaded to a Minecraft GPU texture or drawn on the block face. Mouse/keyboard forwarding and server-authoritative URL synchronization are also not implemented yet. This is not yet the complete in-world browser requested.
+**Current prototype limitations:**
+- One browser instance and one browser frame are shared by all Web Display blocks on the same client.
+- The rendered face is currently the north face only.
+- The URL is currently selected locally through the display block's URL screen.
+- Mouse/keyboard forwarding, per-block browser instances and server-authoritative URL synchronization are not implemented yet.
+- Native JCEF startup and in-game rendering still need a real Minecraft client test; a successful CI build confirms compilation, not runtime compatibility.
 
 ## Toolchain
 
@@ -27,7 +34,7 @@ Install Java 25 and Gradle 9.8.2, then run `gradle build`. The JAR is generated 
 
 ## Install
 
-Install the mod and matching Fabric API on the client. The dedicated server can load the mod's common block registration, but the browser runtime is client-only. Install on both client and server for the intended synchronized multiplayer build.
+Install the mod and matching Fabric API on the client. The dedicated server can load the common block and block-entity registration without loading JCEF. Install the mod on both client and server for the intended multiplayer configuration.
 
 ## Security
 
@@ -41,11 +48,13 @@ Install the mod and matching Fabric API on the client. The dedicated server can 
 - [x] Fabric 26.3 project and display block
 - [x] JCEF Chromium runtime bootstrap
 - [x] Off-screen BGRA frame capture
-- [ ] Upload frames as a Minecraft dynamic texture
-- [ ] Render the browser texture on the display block
+- [x] Upload frames as a Minecraft dynamic texture
+- [x] Render the browser texture on the display block
 - [ ] Mouse, keyboard, wheel and focus forwarding
-- [ ] Block entity configuration and server synchronization
-- [ ] Permission controls and lifecycle cleanup
+- [ ] Per-block browser instances and browser lifecycle cleanup
+- [ ] Block entity configuration and server-authoritative URL synchronization
+- [ ] Display facing direction and resize options
+- [ ] Permission controls and update throttling
 
 ## License
 

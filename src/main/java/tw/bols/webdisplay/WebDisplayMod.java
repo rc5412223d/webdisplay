@@ -11,6 +11,7 @@ public final class WebDisplayMod implements ModInitializer {
     @Override
     public void onInitialize() {
         ModBlocks.initialize();
+        ModBlockEntities.initialize();
         LOGGER.info("WebDisplay common initialization complete.");
     }
 }
