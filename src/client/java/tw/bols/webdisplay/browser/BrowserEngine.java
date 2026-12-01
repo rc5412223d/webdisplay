@@ -1,6 +1,6 @@
 package tw.bols.webdisplay.browser;
 
-import java.awt.image.BufferedImage;
+import java.nio.ByteBuffer;
 import java.io.File;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -110,26 +110,21 @@ public final class BrowserEngine {
             return;
         }
 
-        BufferedImage image = event.getRenderedFrame();
-        if (image == null) {
+        ByteBuffer rendered = event.getRenderedFrame();
+        if (rendered == null) {
             return;
         }
 
-        int width = image.getWidth();
-        int height = image.getHeight();
-        if (width <= 0 || height <= 0) {
+        int width = event.getWidth();
+        int height = event.getHeight();
+        if (width <= 0 || height <= 0 || rendered.remaining() < width * height * 4) {
             return;
         }
 
-        int[] argb = image.getRGB(0, 0, width, height, null, 0, width);
-        byte[] bgra = new byte[argb.length * 4];
-        for (int i = 0, p = 0; i < argb.length; i++) {
-            int pixel = argb[i];
-            bgra[p++] = (byte) pixel;
-            bgra[p++] = (byte) (pixel >>> 8);
-            bgra[p++] = (byte) (pixel >>> 16);
-            bgra[p++] = (byte) (pixel >>> 24);
-        }
+        ByteBuffer pixels = rendered.duplicate();
+        pixels.rewind();
+        byte[] bgra = new byte[width * height * 4];
+        pixels.get(bgra);
 
         FRAME.set(new Frame(width, height, bgra, System.nanoTime()));
         state = "rendering";
