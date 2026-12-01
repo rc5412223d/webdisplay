@@ -5,7 +5,6 @@ import java.util.function.Function;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.references.BlockItemId;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -33,7 +32,7 @@ public final class ModBlocks {
             Function<BlockBehaviour.Properties, Block> blockFactory,
             BlockBehaviour.Properties properties
     ) {
-        ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id.block());
+        ResourceKey<Block> blockKey = id.block();
         Block block = Registry.register(
                 BuiltInRegistries.BLOCK,
                 blockKey,
