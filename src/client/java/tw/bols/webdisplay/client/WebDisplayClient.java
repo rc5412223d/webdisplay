@@ -14,7 +14,7 @@ public final class WebDisplayClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         WebDisplayTexture.initialize();
-        BlockEntityRenderers.register(ModBlockEntities.WEB_DISPLAY, WebDisplayRenderer::new);
+        BlockEntityRenderers.register(ModBlockEntities.WEB_DISPLAY, context -> new WebDisplayRenderer());
 
         // Texture uploads happen on the client tick, never from a render callback.
         ClientTickEvents.END_CLIENT_TICK.register(client -> WebDisplayTexture.tick());
