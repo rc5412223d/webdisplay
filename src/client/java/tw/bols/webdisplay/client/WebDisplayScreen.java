@@ -1,6 +1,6 @@
 package tw.bols.webdisplay.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -70,32 +70,42 @@ public final class WebDisplayScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, this.width, this.height, 0xE6090D16);
+    public void extractRenderState(
+            GuiGraphicsExtractor graphics,
+            int mouseX,
+            int mouseY,
+            float partialTick
+    ) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+
         int panelWidth = Math.min(480, this.width - 24);
         int left = (this.width - panelWidth) / 2;
         int top = this.height / 2 - 78;
 
         graphics.fill(left, top, left + panelWidth, top + 126, 0xFF171F2D);
         graphics.fill(left, top, left + panelWidth, top + 2, 0xFF4CC9D8);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 16, 0xFFFFFFFF);
-        graphics.drawString(
+        graphics.centeredText(this.font, this.title, this.width / 2, top + 16, 0xFFFFFFFF);
+        graphics.text(
                 this.font,
                 Component.translatable("gui.webdisplay.address"),
                 left + 12,
                 this.height / 2 - 32,
                 0xFFB8C6D9
         );
-        graphics.drawCenteredString(this.font, status, this.width / 2, this.height / 2 + 48, 0xFFFFD27A);
-        graphics.drawCenteredString(
+        graphics.centeredText(
+                this.font,
+                status,
+                this.width / 2,
+                this.height / 2 + 48,
+                0xFFFFD27A
+        );
+        graphics.centeredText(
                 this.font,
                 Component.translatable("gui.webdisplay.v01_notice"),
                 this.width / 2,
                 this.height / 2 + 64,
                 0xFF9BA9BA
         );
-
-        super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override

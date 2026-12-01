@@ -12,7 +12,7 @@ public final class WebDisplayClient implements ClientModInitializer {
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)) {
-                Minecraft.getInstance().setScreen(new WebDisplayScreen());
+                Minecraft.getInstance().gui.setScreen(new WebDisplayScreen());
                 return InteractionResult.SUCCESS;
             }
 
