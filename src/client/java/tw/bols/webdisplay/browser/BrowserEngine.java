@@ -1,9 +1,7 @@
 package tw.bols.webdisplay.browser;
 
-import java.awt.Point;
-import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
 import java.io.File;
-import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -14,13 +12,15 @@ import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
 import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
-import org.cef.handler.CefRenderHandlerAdapter;
+import org.cef.browser.CefPaintEvent;
 import tw.bols.webdisplay.WebDisplayMod;
 
 /**
- * One shared off-screen Chromium instance for the local display.
- * CEF callbacks never touch Minecraft rendering state: they publish an immutable
- * BGRA frame snapshot which the render thread can upload later.
+ * Shared Chromium browser runtime.
+ *
+ * JCEF delivers off-screen paint notifications through the render handler
+ * belonging to each CefBrowser. Frames are copied before the callback returns
+ * so Minecraft can safely consume them on its render thread later.
  */
 public final class BrowserEngine {
     public static final int VIEW_WIDTH = 1280;
@@ -87,39 +87,15 @@ public final class BrowserEngine {
 
             cefApp = builder.build();
             cefClient = cefApp.createClient();
-            cefClient.addRenderHandler(new CefRenderHandlerAdapter() {
-                @Override
-                public Rectangle getViewRect(CefBrowser cefBrowser) {
-                    return new Rectangle(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-                }
-
-                @Override
-                public Point getScreenPoint(CefBrowser cefBrowser, Point viewPoint) {
-                    return new Point(viewPoint);
-                }
-
-                @Override
-                public void onPaint(
-                        CefBrowser cefBrowser,
-                        boolean popup,
-                        Rectangle[] dirtyRects,
-                        ByteBuffer buffer,
-                        int width,
-                        int height
-                ) {
-                    if (popup || width <= 0 || height <= 0) {
-                        return;
-                    }
-
-                    ByteBuffer pixels = buffer.duplicate();
-                    byte[] bgra = new byte[pixels.remaining()];
-                    pixels.get(bgra);
-                    FRAME.set(new Frame(width, height, bgra, System.nanoTime()));
-                    state = "rendering";
-                }
-            });
-
             browser = cefClient.createBrowser("about:blank", true, false);
+
+            if (browser.getRenderHandler() == null) {
+                throw new IllegalStateException("JCEF did not create an off-screen render handler.");
+            }
+
+            browser.getRenderHandler().setOnPaintListener(BrowserEngine::captureFrame);
+            browser.getUIComponent().setSize(VIEW_WIDTH, VIEW_HEIGHT);
+            browser.setWindowlessFrameRate(30);
             browser.loadURL(url);
             state = "loading";
             WebDisplayMod.LOGGER.info("Chromium browser initialized for WebDisplay.");
@@ -127,6 +103,36 @@ public final class BrowserEngine {
             state = "failed";
             throw new IllegalStateException("Could not initialize the JCEF browser runtime.", error);
         }
+    }
+
+    private static void captureFrame(CefPaintEvent event) {
+        if (event == null || event.getPopup()) {
+            return;
+        }
+
+        BufferedImage image = event.getRenderedFrame();
+        if (image == null) {
+            return;
+        }
+
+        int width = image.getWidth();
+        int height = image.getHeight();
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        int[] argb = image.getRGB(0, 0, width, height, null, 0, width);
+        byte[] bgra = new byte[argb.length * 4];
+        for (int i = 0, p = 0; i < argb.length; i++) {
+            int pixel = argb[i];
+            bgra[p++] = (byte) pixel;
+            bgra[p++] = (byte) (pixel >>> 8);
+            bgra[p++] = (byte) (pixel >>> 16);
+            bgra[p++] = (byte) (pixel >>> 24);
+        }
+
+        FRAME.set(new Frame(width, height, bgra, System.nanoTime()));
+        state = "rendering";
     }
 
     public static boolean isAvailable() {
@@ -145,6 +151,7 @@ public final class BrowserEngine {
         CEF_STARTER.execute(() -> {
             try {
                 if (browser != null) {
+                    browser.getRenderHandler().setOnPaintListener(null);
                     browser.close(true);
                     browser = null;
                 }
@@ -157,6 +164,7 @@ public final class BrowserEngine {
                     cefApp = null;
                 }
                 FRAME.set(null);
+                startup = null;
                 state = "stopped";
             } catch (Throwable error) {
                 WebDisplayMod.LOGGER.warn("Error while shutting down Chromium.", error);
