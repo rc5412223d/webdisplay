@@ -1,0 +1,13 @@
+{
+  "block.webdisplay.web_display": "Web Display",
+  "gui.webdisplay.title": "WebDisplay",
+  "gui.webdisplay.address": "Web address",
+  "gui.webdisplay.load": "Load",
+  "gui.webdisplay.close": "Close",
+  "gui.webdisplay.waiting": "Enter an HTTP or HTTPS address.",
+  "gui.webdisplay.invalid_url": "Invalid address. Only HTTP and HTTPS are allowed.",
+  "gui.webdisplay.backend_missing": "Address accepted; Chromium browser backend is not installed yet.",
+  "gui.webdisplay.loading": "Loading page...",
+  "gui.webdisplay.load_failed": "Could not open this page.",
+  "gui.webdisplay.v01_notice": "0.1.0 foundation: live browser rendering is coming next."
+}

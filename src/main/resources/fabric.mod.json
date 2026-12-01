@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "webdisplay",
+  "version": "${version}",
+  "name": "WebDisplay",
+  "description": "A placeable in-world display with a Chromium browser integration roadmap.",
+  "authors": ["Bols"],
+  "contact": {
+    "sources": "https://github.com/rc5412223d/webdisplay"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "tw.bols.webdisplay.WebDisplayMod"
+    ],
+    "client": [
+      "tw.bols.webdisplay.client.WebDisplayClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.167.0+26.3"
+  }
+}

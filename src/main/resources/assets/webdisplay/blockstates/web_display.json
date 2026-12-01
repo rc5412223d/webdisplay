@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "webdisplay:block/web_display"
+    }
+  }
+}
