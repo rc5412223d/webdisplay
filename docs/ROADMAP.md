@@ -12,7 +12,8 @@
 - [x] Convert frames to a Minecraft dynamic texture
 - [x] Render the dynamic texture on the north face of the display block
 - [ ] Validate browser startup and visible rendering in a real Minecraft client
-- [ ] Add native runtime recovery and cleanup
+- [x] Release the dynamic texture and close JCEF on client shutdown
+- [ ] Add native runtime recovery after startup failure
 
 ## 0.3.0 — input and display controls
 - [ ] Mouse move, click and wheel forwarding

@@ -10,6 +10,7 @@ Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Ch
 - Browser paint callbacks capture BGRA frames.
 - Captured frames are converted into a Minecraft dynamic texture on the client tick.
 - The dynamic texture is rendered on the north face of every Web Display block on that client.
+- Client shutdown releases the dynamic texture and schedules JCEF browser cleanup.
 - JCEF is included as a nested client library; native Windows binaries are downloaded to `webdisplay/jcef` on first browser launch.
 
 **Current prototype limitations:**
