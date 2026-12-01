@@ -1,5 +1,7 @@
 package tw.bols.webdisplay.client;
 
+import java.util.concurrent.CompletionException;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -54,19 +56,15 @@ public final class WebDisplayScreen extends Screen {
             return;
         }
 
-        if (!BrowserEngine.isAvailable()) {
-            status = Component.translatable("gui.webdisplay.backend_missing");
-            WebDisplayMod.LOGGER.info("Validated WebDisplay URL: {}", url);
-            return;
-        }
-
-        try {
-            BrowserEngine.load(url);
-            status = Component.translatable("gui.webdisplay.loading");
-        } catch (RuntimeException exception) {
-            status = Component.translatable("gui.webdisplay.load_failed");
-            WebDisplayMod.LOGGER.error("Could not load WebDisplay URL", exception);
-        }
+        status = Component.translatable("gui.webdisplay.starting_browser");
+        BrowserEngine.load(url).whenComplete((ignored, error) -> {
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null
+                        ? error.getCause()
+                        : error;
+                WebDisplayMod.LOGGER.error("Could not start Chromium browser.", cause);
+            }
+        });
     }
 
     @Override
@@ -94,14 +92,14 @@ public final class WebDisplayScreen extends Screen {
         );
         graphics.centeredText(
                 this.font,
-                status,
+                Component.translatable("gui.webdisplay.status", BrowserEngine.getState()),
                 this.width / 2,
                 this.height / 2 + 48,
                 0xFFFFD27A
         );
         graphics.centeredText(
                 this.font,
-                Component.translatable("gui.webdisplay.v01_notice"),
+                Component.translatable("gui.webdisplay.v02_notice"),
                 this.width / 2,
                 this.height / 2 + 64,
                 0xFF9BA9BA

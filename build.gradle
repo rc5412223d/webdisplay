@@ -22,13 +22,18 @@ loom {
 }
 
 repositories {
-    // Loom configures the Minecraft and Fabric repositories.
+    mavenCentral()
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // JCEF is client-only at runtime. The library is nested in the mod JAR;
+    // its matching Windows x64 native bundle is downloaded on first launch.
+    clientImplementation "me.friwi:jcefmaven:152.0.6"
+    include "me.friwi:jcefmaven:152.0.6"
 }
 
 processResources {
