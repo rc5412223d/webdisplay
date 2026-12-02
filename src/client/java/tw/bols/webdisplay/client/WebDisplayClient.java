@@ -13,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.BlockHitResult;
-import org.lwjgl.glfw.GLFW;
 import tw.bols.webdisplay.ModBlockEntities;
 import tw.bols.webdisplay.ModBlocks;
 import tw.bols.webdisplay.WebDisplayBlock;
@@ -119,7 +118,7 @@ public final class WebDisplayClient implements ClientModInitializer {
     }
 
     private static void tickDirectSurfaceInput(Minecraft client) {
-        if (client.level == null || client.player == null || client.screen != null) {
+        if (client.level == null || client.player == null || client.gui.screen() != null) {
             if (leftMouseWasDown) {
                 releaseDirectClick();
             }
@@ -127,9 +126,8 @@ public final class WebDisplayClient implements ClientModInitializer {
             return;
         }
 
-        long window = client.getWindow().getWindow();
-        boolean mouseDown = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT)
-                == GLFW.GLFW_PRESS;
+        // Minecraft 26.3 uses SDL3; read the game's own mouse state instead of GLFW.
+        boolean mouseDown = client.mouseHandler.isLeftPressed();
 
         SurfacePoint point = surfacePoint(client);
         if (point != null) {
