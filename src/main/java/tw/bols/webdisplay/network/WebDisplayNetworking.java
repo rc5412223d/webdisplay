@@ -47,7 +47,7 @@ public final class WebDisplayNetworking {
 
             if (display.getOwner() != null
                     && !display.isOwner(player.getUUID())
-                    && !player.hasPermissions(2)) {
+                    && !player.createCommandSourceStack().hasPermission(2)) {
                 sendResult(player, payload, false, "Only the display owner or a server operator can change this URL.", display.getUrl());
                 return;
             }
@@ -58,7 +58,7 @@ public final class WebDisplayNetworking {
                         payload.url().isBlank() ? "Display cleared." : "Display URL updated.",
                         display.getUrl());
             } catch (IllegalArgumentException exception) {
-                WebDisplayMod.LOGGER.warn("Rejected invalid WebDisplay URL from {}.", player.getGameProfile().getName());
+                WebDisplayMod.LOGGER.warn("Rejected invalid WebDisplay URL from {}.", player.getGameProfile().name());
                 sendResult(player, payload, false, "The URL is too long.", display.getUrl());
             }
         });
