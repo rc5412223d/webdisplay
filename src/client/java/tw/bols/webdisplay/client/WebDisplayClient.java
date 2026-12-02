@@ -133,7 +133,11 @@ public final class WebDisplayClient implements ClientModInitializer {
         SurfacePoint point = surfacePoint(client);
         if (point != null) {
             BrowserEngine.touch(point.displayKey());
-            BrowserEngine.sendMouseMove(point.displayKey(), point.x(), point.y(), mouseDown, 0);
+            boolean draggingThisDisplay = mouseDown && leftMouseWasDown
+                    && point.displayKey() == directClickDisplayKey;
+            BrowserEngine.sendMouseMove(
+                    point.displayKey(), point.x(), point.y(), draggingThisDisplay, 0
+            );
         }
 
         if (mouseDown && !leftMouseWasDown && point != null) {
