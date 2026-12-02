@@ -38,7 +38,7 @@ The first player to configure an unowned display becomes its owner. The owner an
 2. Craft and place a Web Display block. Its front face points toward the player.
 3. Right-click the block to open its URL toolbar.
 4. Enter an HTTP or HTTPS address and press Load (or Enter).
-5. Click the page preview to focus Chromium. Use the mouse, wheel and keyboard directly inside the preview.
+5. Left-click the rendered browser surface in the world to interact with page elements; the click is mapped to the corresponding Chromium pixel and will not mine the display. Right-click opens the browser toolbar. In the toolbar preview, use mouse, wheel and keyboard directly.
 6. Use Back, Reload or Stop as needed. Clear removes the block's saved URL and stops its browser session.
 
 The first Chromium startup downloads and extracts its Windows native runtime into `webdisplay/jcef`; internet access is required for the first launch.
