@@ -3,8 +3,8 @@ package tw.bols.webdisplay.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -67,70 +67,48 @@ public final class WebDisplayRenderer
         }
 
         Direction facing = state.facing;
-        float normalX = switch (facing) {
-            case EAST -> 1.0F;
-            case WEST -> -1.0F;
-            default -> 0.0F;
-        };
-        float normalZ = switch (facing) {
-            case NORTH -> -1.0F;
-            case SOUTH -> 1.0F;
-            default -> 0.0F;
-        };
+        float normalX = facing == Direction.EAST ? 1.0F : facing == Direction.WEST ? -1.0F : 0.0F;
+        float normalZ = facing == Direction.NORTH ? -1.0F : facing == Direction.SOUTH ? 1.0F : 0.0F;
 
         collector.submitCustomGeometry(
                 poseStack,
                 RenderTypes.entityCutout(WebDisplayTexture.textureId(displayKey)),
                 (pose, vertices) -> {
                     var matrix = pose.pose();
-                    putVertex(vertices, matrix, facing, LEFT, TOP, 0.0F, 0.0F, normalX, normalZ, pose);
-                    putVertex(vertices, matrix, facing, RIGHT, TOP, 1.0F, 0.0F, normalX, normalZ, pose);
-                    putVertex(vertices, matrix, facing, RIGHT, BOTTOM, 1.0F, 1.0F, normalX, normalZ, pose);
-                    putVertex(vertices, matrix, facing, LEFT, BOTTOM, 0.0F, 1.0F, normalX, normalZ, pose);
+
+                    float[] p0 = point(facing, LEFT, TOP);
+                    vertices.addVertex(matrix, p0[0], p0[1], p0[2])
+                            .setColor(-1).setUv(0.0F, 0.0F)
+                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
+                            .setNormal(pose, normalX, 0.0F, normalZ);
+
+                    float[] p1 = point(facing, RIGHT, TOP);
+                    vertices.addVertex(matrix, p1[0], p1[1], p1[2])
+                            .setColor(-1).setUv(1.0F, 0.0F)
+                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
+                            .setNormal(pose, normalX, 0.0F, normalZ);
+
+                    float[] p2 = point(facing, RIGHT, BOTTOM);
+                    vertices.addVertex(matrix, p2[0], p2[1], p2[2])
+                            .setColor(-1).setUv(1.0F, 1.0F)
+                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
+                            .setNormal(pose, normalX, 0.0F, normalZ);
+
+                    float[] p3 = point(facing, LEFT, BOTTOM);
+                    vertices.addVertex(matrix, p3[0], p3[1], p3[2])
+                            .setColor(-1).setUv(0.0F, 1.0F)
+                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
+                            .setNormal(pose, normalX, 0.0F, normalZ);
                 }
         );
     }
 
-    private static void putVertex(
-            net.minecraft.client.renderer.SubmitNodeCollector.VertexConsumer vertices,
-            org.joml.Matrix4f matrix,
-            Direction facing,
-            float x,
-            float y,
-            float u,
-            float v,
-            float normalX,
-            float normalZ,
-            PoseStack.Pose pose
-    ) {
-        float z = 0.0F;
-        float transformedX;
-        float transformedZ;
-
-        switch (facing) {
-            case EAST -> {
-                transformedX = 1.002F;
-                transformedZ = x;
-            }
-            case SOUTH -> {
-                transformedX = 1.0F - x;
-                transformedZ = 1.002F;
-            }
-            case WEST -> {
-                transformedX = -0.002F;
-                transformedZ = 1.0F - x;
-            }
-            default -> {
-                transformedX = x;
-                transformedZ = -0.002F;
-            }
-        }
-
-        vertices.addVertex(matrix, transformedX, y, transformedZ)
-                .setColor(-1)
-                .setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(FULL_BRIGHT)
-                .setNormal(pose, normalX, 0.0F, normalZ);
+    private static float[] point(Direction facing, float x, float y) {
+        return switch (facing) {
+            case EAST -> new float[]{1.002F, y, x};
+            case SOUTH -> new float[]{1.0F - x, y, 1.002F};
+            case WEST -> new float[]{-0.002F, y, 1.0F - x};
+            default -> new float[]{x, y, -0.002F};
+        };
     }
 }
