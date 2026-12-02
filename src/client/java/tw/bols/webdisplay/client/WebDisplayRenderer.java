@@ -44,7 +44,7 @@ public final class WebDisplayRenderer
         );
 
         state.displayKey = BrowserEngine.displayKey(
-                blockEntity.getLevel().dimension().location().toString(),
+                blockEntity.getLevel().dimension().toString(),
                 blockEntity.getBlockPos().asLong()
         );
         state.facing = blockEntity.getBlockState().getValue(WebDisplayBlock.FACING);
