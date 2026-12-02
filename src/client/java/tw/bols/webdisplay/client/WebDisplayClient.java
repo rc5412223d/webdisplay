@@ -141,7 +141,7 @@ public final class WebDisplayClient implements ClientModInitializer {
             directClickY = point.y();
             BrowserEngine.requestInputFocus(directClickDisplayKey);
             BrowserEngine.sendMouseButton(
-                    directClickDisplayKey, 0, true, directClickX, directClickY, 0
+                    directClickDisplayKey, 1, true, directClickX, directClickY, 0
             );
         } else if (mouseDown && leftMouseWasDown && point != null
                 && point.displayKey() == directClickDisplayKey) {
@@ -200,7 +200,7 @@ public final class WebDisplayClient implements ClientModInitializer {
     private static void releaseDirectClick() {
         if (directClickDisplayKey != 0L) {
             BrowserEngine.sendMouseButton(
-                    directClickDisplayKey, 0, false, directClickX, directClickY, 0
+                    directClickDisplayKey, 1, false, directClickX, directClickY, 0
             );
             directClickDisplayKey = 0L;
         }
