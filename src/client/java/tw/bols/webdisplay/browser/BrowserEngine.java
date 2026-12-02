@@ -415,11 +415,11 @@ public final class BrowserEngine {
     }
 
     public static void sendMouseButton(long key, int button, boolean pressed, int x, int y, int modifiers) {
-        // Minecraft mouse button values follow GLFW: left=0, right=1, middle=2.
+        // Minecraft 26.3 uses SDL mouse button values: left=1, middle=2, right=3.
         int awtButton = switch (button) {
-            case 0 -> MouseEvent.BUTTON1;
-            case 1 -> MouseEvent.BUTTON3;
+            case 1 -> MouseEvent.BUTTON1;
             case 2 -> MouseEvent.BUTTON2;
+            case 3 -> MouseEvent.BUTTON3;
             default -> MouseEvent.NOBUTTON;
         };
         if (awtButton == MouseEvent.NOBUTTON) {
