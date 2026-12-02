@@ -2,7 +2,7 @@
 
 Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Chromium.
 
-## Current milestone: 0.2.1
+## Current milestone: 0.2.2
 
 - Placeable Web Display block and item.
 - Client URL-entry screen with strict HTTP(S)-only validation.
@@ -12,14 +12,16 @@ Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Ch
 - Browser paint callbacks capture BGRA frames.
 - Captured frames are converted into a Minecraft dynamic texture on the client tick.
 - The dynamic texture is rendered on the north face of every Web Display block on that client.
+- The URL screen now includes a 16:9 interactive browser preview using the same live texture.
+- Mouse move, left/right/middle click, drag, wheel, keyboard press/release and typed characters are forwarded to the JCEF off-screen browser.
 - Client shutdown releases the dynamic texture and schedules JCEF browser cleanup.
 - JCEF is included as a nested client library; native Windows binaries are downloaded to `webdisplay/jcef` on first browser launch.
 
 **Current prototype limitations:**
 - One browser instance and one browser frame are shared by all Web Display blocks on the same client.
-- The rendered face is currently the north face only.
-- The URL is currently selected locally through the display block's URL screen.
-- Mouse/keyboard forwarding, per-block browser instances and server-authoritative URL synchronization are not implemented yet.
+- The rendered block face is currently the north face only.
+- Browser input is currently available through the interactive preview in the URL screen; direct raycast interaction on the physical block face is not implemented yet.
+- The URL is currently selected locally; server-authoritative URL synchronization is not implemented yet.
 - Native JCEF startup and in-game rendering still need a real Minecraft client test; a successful CI build confirms compilation, not runtime compatibility.
 
 ## Toolchain
@@ -53,9 +55,10 @@ Install the mod and matching Fabric API on the client. The dedicated server can 
 - [x] Off-screen BGRA frame capture
 - [x] Upload frames as a Minecraft dynamic texture
 - [x] Render the browser texture on the display block
-- [ ] Mouse, keyboard, wheel and focus forwarding
-- [ ] Per-block browser instances and browser lifecycle cleanup
-- [ ] Block entity configuration and server-authoritative URL synchronization
+- [x] Interactive in-game browser preview with mouse, wheel and keyboard event forwarding
+- [ ] Direct raycast input on the physical block face
+- [ ] Per-block browser instances
+- [ ] Server-authoritative URL synchronization
 - [ ] Display facing direction and resize options
 - [ ] Permission controls and update throttling
 

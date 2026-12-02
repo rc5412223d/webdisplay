@@ -6,13 +6,19 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import tw.bols.webdisplay.WebDisplayMod;
 import tw.bols.webdisplay.browser.BrowserEngine;
 import tw.bols.webdisplay.browser.UrlPolicy;
 
 public final class WebDisplayScreen extends Screen {
+    private static final int VIEW_WIDTH = BrowserEngine.VIEW_WIDTH;
+    private static final int VIEW_HEIGHT = BrowserEngine.VIEW_HEIGHT;
+
     private EditBox addressField;
+    private boolean browserFocus;
+    private boolean mousePressedInBrowser;
 
     public WebDisplayScreen() {
         super(Component.translatable("gui.webdisplay.title"));
@@ -20,15 +26,23 @@ public final class WebDisplayScreen extends Screen {
 
     @Override
     protected void init() {
-        int centerX = this.width / 2;
-        int fieldWidth = Math.min(420, this.width - 24);
-        int left = centerX - fieldWidth / 2;
+        int[] buttonWidths = {42, 56, 42, 50, 50};
+        int gap = 4;
+        int controlsWidth = 0;
+        for (int width : buttonWidths) {
+            controlsWidth += width;
+        }
+        controlsWidth += gap * (buttonWidths.length - 1);
+
+        int addressWidth = Math.max(72, this.width - controlsWidth - 34);
+        int x = 12;
+        int toolbarY = 14;
 
         addressField = addRenderableWidget(new EditBox(
                 this.font,
-                left,
-                this.height / 2 - 28,
-                fieldWidth,
+                x,
+                toolbarY,
+                addressWidth,
                 20,
                 Component.translatable("gui.webdisplay.address")
         ));
@@ -36,31 +50,28 @@ public final class WebDisplayScreen extends Screen {
         String current = BrowserEngine.getCurrentUrl();
         addressField.setValue(current.isBlank() ? "https://example.com" : current);
         addressField.setResponder(value -> {
-            // Keep the field's contents local until the user explicitly loads it.
+            // Do not navigate until Load is pressed.
         });
 
-        int buttonY = this.height / 2 + 2;
-        int buttonWidth = 64;
-        int gap = 5;
-        int rowWidth = buttonWidth * 5 + gap * 4;
-        int startX = centerX - rowWidth / 2;
-
+        x += addressWidth + 5;
         addRenderableWidget(Button.builder(Component.literal("Back"), button -> BrowserEngine.goBack())
-                .bounds(startX, buttonY, buttonWidth, 20).build());
+                .bounds(x, toolbarY, buttonWidths[0], 20).build());
+        x += buttonWidths[0] + gap;
         addRenderableWidget(Button.builder(Component.literal("Reload"), button -> BrowserEngine.reload())
-                .bounds(startX + (buttonWidth + gap), buttonY, buttonWidth, 20).build());
+                .bounds(x, toolbarY, buttonWidths[1], 20).build());
+        x += buttonWidths[1] + gap;
         addRenderableWidget(Button.builder(Component.literal("Stop"), button -> BrowserEngine.stop())
-                .bounds(startX + 2 * (buttonWidth + gap), buttonY, buttonWidth, 20).build());
+                .bounds(x, toolbarY, buttonWidths[2], 20).build());
+        x += buttonWidths[2] + gap;
         addRenderableWidget(Button.builder(Component.translatable("gui.webdisplay.load"), button -> loadAddress())
-                .bounds(startX + 3 * (buttonWidth + gap), buttonY, buttonWidth, 20).build());
-        addRenderableableCloseButton(startX + 4 * (buttonWidth + gap), buttonY, buttonWidth);
-
-        setInitialFocus(addressField);
-    }
-
-    private void addRenderableableCloseButton(int x, int y, int width) {
+                .bounds(x, toolbarY, buttonWidths[3], 20).build());
+        x += buttonWidths[3] + gap;
         addRenderableWidget(Button.builder(Component.translatable("gui.webdisplay.close"), button -> onClose())
-                .bounds(x, y, width, 20).build());
+                .bounds(x, toolbarY, buttonWidths[4], 20).build());
+
+        browserFocus = false;
+        mousePressedInBrowser = false;
+        setInitialFocus(addressField);
     }
 
     private void loadAddress() {
@@ -80,6 +91,45 @@ public final class WebDisplayScreen extends Screen {
         });
     }
 
+    private double viewScale() {
+        double availableWidth = Math.max(1, this.width - 24);
+        double availableHeight = Math.max(1, this.height - 66);
+        return Math.min(availableWidth / VIEW_WIDTH, availableHeight / VIEW_HEIGHT);
+    }
+
+    private int viewWidth() {
+        return Math.max(1, (int) Math.round(VIEW_WIDTH * viewScale()));
+    }
+
+    private int viewHeight() {
+        return Math.max(1, (int) Math.round(VIEW_HEIGHT * viewScale()));
+    }
+
+    private int viewX() {
+        return (this.width - viewWidth()) / 2;
+    }
+
+    private int viewY() {
+        int top = 42;
+        int availableHeight = Math.max(1, this.height - 66);
+        return top + (availableHeight - viewHeight()) / 2;
+    }
+
+    private boolean isInsideBrowser(double mouseX, double mouseY) {
+        return mouseX >= viewX() && mouseX < viewX() + viewWidth()
+                && mouseY >= viewY() && mouseY < viewY() + viewHeight();
+    }
+
+    private int browserX(double mouseX) {
+        double local = (mouseX - viewX()) * VIEW_WIDTH / viewWidth();
+        return (int) Math.max(0, Math.min(VIEW_WIDTH - 1, local));
+    }
+
+    private int browserY(double mouseY) {
+        double local = (mouseY - viewY()) * VIEW_HEIGHT / viewHeight();
+        return (int) Math.max(0, Math.min(VIEW_HEIGHT - 1, local));
+    }
+
     @Override
     public void extractRenderState(
             GuiGraphicsExtractor graphics,
@@ -89,22 +139,163 @@ public final class WebDisplayScreen extends Screen {
     ) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        int panelWidth = Math.min(520, this.width - 16);
-        int left = (this.width - panelWidth) / 2;
-        int top = this.height / 2 - 82;
+        int left = viewX();
+        int top = viewY();
+        int right = left + viewWidth();
+        int bottom = top + viewHeight();
 
-        graphics.fill(left, top, left + panelWidth, top + 144, 0xFF171F2D);
-        graphics.fill(left, top, left + panelWidth, top + 2, 0xFF4CC9D8);
-        graphics.centeredText(this.font, this.title, this.width / 2, top + 14, 0xFFFFFFFF);
-        graphics.text(this.font, Component.translatable("gui.webdisplay.address"),
-                left + 12, this.height / 2 - 42, 0xFFB8C6D9);
-        graphics.centeredText(this.font,
+        graphics.centeredText(this.font, this.title, this.width / 2, 2, 0xFFFFFFFF);
+        graphics.fill(left - 2, top - 2, right + 2, bottom + 2, 0xFF4CC9D8);
+        graphics.fill(left, top, right, bottom, 0xFF080D14);
+
+        if (WebDisplayTexture.isReady()) {
+            graphics.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    WebDisplayTexture.TEXTURE_ID,
+                    left, top,
+                    0.0F, 0.0F,
+                    viewWidth(), viewHeight(),
+                    VIEW_WIDTH, VIEW_HEIGHT
+            );
+        } else {
+            graphics.centeredText(
+                    this.font,
+                    Component.literal("Waiting for Chromium page frame..."),
+                    this.width / 2,
+                    top + viewHeight() / 2 - 4,
+                    0xFFB8C6D9
+            );
+        }
+
+        graphics.centeredText(
+                this.font,
                 Component.translatable("gui.webdisplay.status", BrowserEngine.getState()),
-                this.width / 2, this.height / 2 + 34, 0xFFFFD27A);
-        graphics.centeredText(this.font, Component.literal(BrowserEngine.getUiMessage()),
-                this.width / 2, this.height / 2 + 50, 0xFF9BA9BA);
-        graphics.centeredText(this.font, Component.translatable("gui.webdisplay.v02_notice"),
-                this.width / 2, this.height / 2 + 66, 0xFF9BA9BA);
+                this.width / 2,
+                this.height - 28,
+                0xFFFFD27A
+        );
+        graphics.centeredText(
+                this.font,
+                Component.literal(BrowserEngine.getUiMessage()),
+                this.width / 2,
+                this.height - 15,
+                0xFF9BA9BA
+        );
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (isInsideBrowser(mouseX, mouseY)) {
+            browserFocus = true;
+            mousePressedInBrowser = true;
+            if (addressField != null) {
+                addressField.setFocused(false);
+            }
+            BrowserEngine.requestInputFocus();
+            BrowserEngine.sendMouseButton(button, true, browserX(mouseX), browserY(mouseY), 0);
+            return true;
+        }
+
+        browserFocus = false;
+        BrowserEngine.releaseInputFocus();
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (mousePressedInBrowser) {
+            BrowserEngine.sendMouseButton(button, false, browserX(mouseX), browserY(mouseY), 0);
+            mousePressedInBrowser = false;
+            return true;
+        }
+
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (isInsideBrowser(mouseX, mouseY)) {
+            BrowserEngine.sendMouseMove(browserX(mouseX), browserY(mouseY), false, 0);
+        }
+        super.mouseMoved(mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseDragged(
+            double mouseX,
+            double mouseY,
+            int button,
+            double dragX,
+            double dragY
+    ) {
+        if (mousePressedInBrowser) {
+            BrowserEngine.sendMouseMove(browserX(mouseX), browserY(mouseY), true, 0);
+            return true;
+        }
+
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(
+            double mouseX,
+            double mouseY,
+            double horizontalAmount,
+            double verticalAmount
+    ) {
+        if (isInsideBrowser(mouseX, mouseY)) {
+            BrowserEngine.sendMouseWheel(
+                    browserX(mouseX), browserY(mouseY), verticalAmount, 0
+            );
+            return true;
+        }
+
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 41) {
+            browserFocus = false;
+            mousePressedInBrowser = false;
+            BrowserEngine.releaseInputFocus();
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        if (addressField != null && addressField.isFocused()) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        if (browserFocus) {
+            BrowserEngine.sendKeyPressed(keyCode, modifiers);
+            return true;
+        }
+
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (browserFocus && (addressField == null || !addressField.isFocused())) {
+            BrowserEngine.sendKeyReleased(keyCode, modifiers);
+            return true;
+        }
+
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char character, int modifiers) {
+        if (addressField != null && addressField.isFocused()) {
+            return super.charTyped(character, modifiers);
+        }
+
+        if (browserFocus) {
+            BrowserEngine.sendCharTyped(character, modifiers);
+            return true;
+        }
+
+        return super.charTyped(character, modifiers);
     }
 
     @Override

@@ -1,11 +1,18 @@
 package tw.bols.webdisplay.browser;
 
+import java.awt.Component;
+import java.awt.EventQueue;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.nio.ByteBuffer;
 import java.io.File;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
@@ -18,9 +25,9 @@ import tw.bols.webdisplay.WebDisplayMod;
 /**
  * Shared Chromium browser runtime.
  *
- * JCEF delivers off-screen paint notifications through the render handler
- * belonging to each CefBrowser. Frames are copied before the callback returns
- * so Minecraft can safely consume them on its render thread later.
+ * JCEF's off-screen browser exposes an AWT component whose listeners forward
+ * synthetic input events into CEF. Input events are dispatched on the AWT
+ * event queue; frame uploads remain on Minecraft's client thread.
  */
 public final class BrowserEngine {
     public static final int VIEW_WIDTH = 1280;
@@ -186,6 +193,194 @@ public final class BrowserEngine {
                 uiMessage = "Stopped page loading.";
             }
         });
+    }
+
+    /** Give keyboard focus to the off-screen Chromium view. */
+    public static void requestInputFocus() {
+        dispatchToBrowser(component -> {
+            CefBrowser current = browser;
+            if (current != null) {
+                current.setFocus(true);
+            }
+            component.requestFocusInWindow();
+        });
+    }
+
+    /** Remove keyboard focus without closing the browser. */
+    public static void releaseInputFocus() {
+        dispatchToBrowser(component -> {
+            CefBrowser current = browser;
+            if (current != null) {
+                current.setFocus(false);
+            }
+        });
+    }
+
+    public static void sendMouseMove(int x, int y, boolean dragging, int modifiers) {
+        dispatchToBrowser(component -> {
+            int eventId = dragging ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED;
+            component.dispatchEvent(new MouseEvent(
+                    component, eventId, System.currentTimeMillis(),
+                    toAwtModifiers(modifiers), x, y, 0, false
+            ));
+        });
+    }
+
+    public static void sendMouseLeave(int x, int y) {
+        dispatchToBrowser(component -> component.dispatchEvent(new MouseEvent(
+                component, MouseEvent.MOUSE_EXITED, System.currentTimeMillis(),
+                0, x, y, 0, false
+        )));
+    }
+
+    public static void sendMouseButton(int button, boolean pressed, int x, int y, int modifiers) {
+        int awtButton = switch (button) {
+            case 0 -> MouseEvent.BUTTON1;
+            case 1 -> MouseEvent.BUTTON3;
+            case 2 -> MouseEvent.BUTTON2;
+            default -> MouseEvent.NOBUTTON;
+        };
+        if (awtButton == MouseEvent.NOBUTTON) {
+            return;
+        }
+
+        dispatchToBrowser(component -> component.dispatchEvent(new MouseEvent(
+                component,
+                pressed ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED,
+                System.currentTimeMillis(),
+                toAwtModifiers(modifiers),
+                x, y, 1, false, awtButton
+        )));
+    }
+
+    public static void sendMouseWheel(int x, int y, double verticalAmount, int modifiers) {
+        if (verticalAmount == 0.0D) {
+            return;
+        }
+
+        int rotation = verticalAmount > 0.0D ? -1 : 1;
+        int scrollAmount = Math.max(1, (int) Math.ceil(Math.abs(verticalAmount)));
+        dispatchToBrowser(component -> component.dispatchEvent(new MouseWheelEvent(
+                component,
+                MouseEvent.MOUSE_WHEEL,
+                System.currentTimeMillis(),
+                toAwtModifiers(modifiers),
+                x, y, 0, false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL,
+                scrollAmount,
+                rotation
+        )));
+    }
+
+    public static void sendKeyPressed(int sdlScancode, int modifiers) {
+        sendKey(sdlScancode, modifiers, KeyEvent.KEY_PRESSED);
+    }
+
+    public static void sendKeyReleased(int sdlScancode, int modifiers) {
+        sendKey(sdlScancode, modifiers, KeyEvent.KEY_RELEASED);
+    }
+
+    private static void sendKey(int sdlScancode, int modifiers, int eventId) {
+        int awtKeyCode = toAwtKeyCode(sdlScancode);
+        if (awtKeyCode == KeyEvent.VK_UNDEFINED) {
+            return;
+        }
+
+        dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
+                component,
+                eventId,
+                System.currentTimeMillis(),
+                toAwtModifiers(modifiers),
+                awtKeyCode,
+                KeyEvent.CHAR_UNDEFINED
+        )));
+    }
+
+    public static void sendCharTyped(char character, int modifiers) {
+        if (Character.isISOControl(character)) {
+            return;
+        }
+
+        dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
+                component,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                toAwtModifiers(modifiers),
+                KeyEvent.VK_UNDEFINED,
+                character
+        )));
+    }
+
+    private static void dispatchToBrowser(Consumer<Component> event) {
+        EventQueue.invokeLater(() -> {
+            CefBrowser current = browser;
+            if (current == null) {
+                return;
+            }
+
+            Component component = current.getUIComponent();
+            if (component != null) {
+                event.accept(component);
+            }
+        });
+    }
+
+    private static int toAwtModifiers(int modifiers) {
+        int result = 0;
+        // SDL3 modifier masks used by Minecraft 26.3.
+        if ((modifiers & 0x0003) != 0) result |= InputEvent.SHIFT_DOWN_MASK;
+        if ((modifiers & 0x00C0) != 0) result |= InputEvent.CTRL_DOWN_MASK;
+        if ((modifiers & 0x0300) != 0) result |= InputEvent.ALT_DOWN_MASK;
+        if ((modifiers & 0x0C00) != 0) result |= InputEvent.META_DOWN_MASK;
+        return result;
+    }
+
+    private static int toAwtKeyCode(int scancode) {
+        if (scancode >= 4 && scancode <= 29) {
+            return KeyEvent.VK_A + scancode - 4;
+        }
+        if (scancode >= 30 && scancode <= 38) {
+            return KeyEvent.VK_1 + scancode - 30;
+        }
+        if (scancode >= 58 && scancode <= 69) {
+            return KeyEvent.VK_F1 + scancode - 58;
+        }
+
+        return switch (scancode) {
+            case 39 -> KeyEvent.VK_0;
+            case 40 -> KeyEvent.VK_ENTER;
+            case 41 -> KeyEvent.VK_ESCAPE;
+            case 42 -> KeyEvent.VK_BACK_SPACE;
+            case 43 -> KeyEvent.VK_TAB;
+            case 44 -> KeyEvent.VK_SPACE;
+            case 45 -> KeyEvent.VK_MINUS;
+            case 46 -> KeyEvent.VK_EQUALS;
+            case 47 -> KeyEvent.VK_OPEN_BRACKET;
+            case 48 -> KeyEvent.VK_CLOSE_BRACKET;
+            case 49 -> KeyEvent.VK_BACK_SLASH;
+            case 51 -> KeyEvent.VK_SEMICOLON;
+            case 52 -> KeyEvent.VK_QUOTE;
+            case 53 -> KeyEvent.VK_BACK_QUOTE;
+            case 54 -> KeyEvent.VK_COMMA;
+            case 55 -> KeyEvent.VK_PERIOD;
+            case 56 -> KeyEvent.VK_SLASH;
+            case 57 -> KeyEvent.VK_CAPS_LOCK;
+            case 73 -> KeyEvent.VK_INSERT;
+            case 74 -> KeyEvent.VK_HOME;
+            case 75 -> KeyEvent.VK_PAGE_UP;
+            case 76 -> KeyEvent.VK_DELETE;
+            case 77 -> KeyEvent.VK_END;
+            case 78 -> KeyEvent.VK_PAGE_DOWN;
+            case 79 -> KeyEvent.VK_RIGHT;
+            case 80 -> KeyEvent.VK_LEFT;
+            case 81 -> KeyEvent.VK_DOWN;
+            case 82 -> KeyEvent.VK_UP;
+            case 224, 228 -> KeyEvent.VK_CONTROL;
+            case 225, 229 -> KeyEvent.VK_SHIFT;
+            case 226, 230 -> KeyEvent.VK_ALT;
+            case 227, 231 -> KeyEvent.VK_META;
+            default -> KeyEvent.VK_UNDEFINED;
+        };
     }
 
     public static boolean isAvailable() {

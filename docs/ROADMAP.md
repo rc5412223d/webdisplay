@@ -11,14 +11,16 @@
 - [x] Copy Chromium BGRA frames from paint callbacks
 - [x] Convert frames to a Minecraft dynamic texture
 - [x] Render the dynamic texture on the north face of the display block
-- [ ] Validate browser startup and visible rendering in a real Minecraft client
 - [x] Release the dynamic texture and close JCEF on client shutdown
+- [ ] Validate browser startup and visible rendering in a real Minecraft client
 - [ ] Add native runtime recovery after startup failure
 
 ## 0.3.0 — input and display controls
 - [x] Basic Back / Reload / Stop browser controls
-- [ ] Mouse move, click and wheel forwarding
-- [ ] Keyboard and text input forwarding
+- [x] Interactive 16:9 browser preview in the URL screen
+- [x] Mouse move, click, drag and wheel forwarding from the preview
+- [x] Keyboard and text input forwarding
+- [ ] Direct raycast interaction on the physical display block
 - [ ] Browser back/forward/reload controls
 - [ ] Configurable display resolution and facing direction
 
