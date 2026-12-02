@@ -1,5 +1,6 @@
 package tw.bols.webdisplay;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
@@ -39,8 +40,11 @@ public final class WebDisplayBlockEntity extends BlockEntity {
 
     public void configure(String newUrl, UUID newOwner) {
         String safeUrl = newUrl == null ? "" : newUrl.trim();
-        if (safeUrl.length() > MAX_URL_LENGTH) {
-            throw new IllegalArgumentException("URL exceeds " + MAX_URL_LENGTH + " characters.");
+        if (safeUrl.getBytes(StandardCharsets.UTF_8).length > MAX_URL_LENGTH) {
+            throw new IllegalArgumentException("URL exceeds " + MAX_URL_LENGTH + " UTF-8 bytes.");
+        }
+        if (!safeUrl.isBlank() && !WebDisplayUrlPolicy.isAllowed(safeUrl)) {
+            throw new IllegalArgumentException("Only valid absolute HTTP(S) URLs are allowed.");
         }
 
         boolean changed = !url.equals(safeUrl) || (owner == null && newOwner != null);
@@ -67,10 +71,8 @@ public final class WebDisplayBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        url = input.getStringOr("webdisplay_url", "");
-        if (url.length() > MAX_URL_LENGTH) {
-            url = "";
-        }
+        String loadedUrl = input.getStringOr("webdisplay_url", "");
+        url = loadedUrl.isBlank() || WebDisplayUrlPolicy.isAllowed(loadedUrl) ? loadedUrl : "";
 
         String ownerValue = input.getStringOr("webdisplay_owner", "");
         try {
