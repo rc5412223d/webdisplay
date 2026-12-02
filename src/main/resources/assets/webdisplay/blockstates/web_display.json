@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "webdisplay:block/web_display"
+    },
+    "facing=east": {
+      "model": "webdisplay:block/web_display",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "webdisplay:block/web_display",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "webdisplay:block/web_display",
+      "y": 270
     }
   }
 }

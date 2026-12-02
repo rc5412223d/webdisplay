@@ -2,11 +2,10 @@
   "block.webdisplay.web_display": "網頁顯示器",
   "gui.webdisplay.title": "WebDisplay 網頁顯示器",
   "gui.webdisplay.address": "網頁網址",
-  "gui.webdisplay.load": "啟動 Chromium",
+  "gui.webdisplay.load": "載入",
+  "gui.webdisplay.clear": "清除",
   "gui.webdisplay.close": "關閉",
-  "gui.webdisplay.waiting": "請輸入 HTTP 或 HTTPS 網址。",
-  "gui.webdisplay.invalid_url": "網址無效，只允許 HTTP 和 HTTPS。",
-  "gui.webdisplay.starting_browser": "正在啟動內嵌 Chromium……",
   "gui.webdisplay.status": "瀏覽器狀態：%s",
-  "gui.webdisplay.v02_notice": "0.2.0：已啟用 Chromium 畫面擷取，下一步加入方塊貼圖。"
+  "gui.webdisplay.server_wait": "正在等待伺服器允許……",
+  "gui.webdisplay.browser_wait": "正在等待 Chromium 網頁畫面……"
 }
