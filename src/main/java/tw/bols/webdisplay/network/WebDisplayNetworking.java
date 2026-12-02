@@ -3,6 +3,7 @@ package tw.bols.webdisplay.network;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import tw.bols.webdisplay.WebDisplayBlockEntity;
 import tw.bols.webdisplay.WebDisplayMod;
@@ -47,7 +48,7 @@ public final class WebDisplayNetworking {
 
             if (display.getOwner() != null
                     && !display.isOwner(player.getUUID())
-                    && !player.createCommandSourceStack().hasPermission(2)) {
+                    && !player.level().getServer().getPlayerList().isOp(new NameAndId(player.getUUID(), player.getGameProfile().name()))) {
                 sendResult(player, payload, false, "Only the display owner or a server operator can change this URL.", display.getUrl());
                 return;
             }
