@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -304,11 +305,18 @@ public final class BrowserEngine {
             return;
         }
 
+        long now = System.nanoTime();
+        long previousCapture = session.lastCapturedFrameNanos.get();
+        if (now - previousCapture < 100_000_000L
+                || !session.lastCapturedFrameNanos.compareAndSet(previousCapture, now)) {
+            return;
+        }
+
         ByteBuffer pixels = rendered.duplicate();
         pixels.rewind();
         byte[] bgra = new byte[width * height * 4];
         pixels.get(bgra);
-        session.frame.set(new Frame(width, height, bgra, System.nanoTime()));
+        session.frame.set(new Frame(width, height, bgra, now));
         session.state = "rendering";
         session.uiMessage = "Page frame received.";
     }
@@ -408,9 +416,13 @@ public final class BrowserEngine {
     }
 
     public static void sendMouseMove(long key, int x, int y, boolean dragging, int modifiers) {
+        int awtModifiers = toAwtModifiers(modifiers);
+        if (dragging) {
+            awtModifiers |= InputEvent.BUTTON1_DOWN_MASK;
+        }
         dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
                 component, dragging ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED,
-                System.currentTimeMillis(), toAwtModifiers(modifiers), x, y, 0, false
+                System.currentTimeMillis(), awtModifiers, x, y, 0, false
         )));
     }
 
@@ -426,11 +438,20 @@ public final class BrowserEngine {
             return;
         }
 
+        int awtModifiers = toAwtModifiers(modifiers);
+        if (pressed) {
+            awtModifiers |= switch (awtButton) {
+                case MouseEvent.BUTTON1 -> InputEvent.BUTTON1_DOWN_MASK;
+                case MouseEvent.BUTTON2 -> InputEvent.BUTTON2_DOWN_MASK;
+                case MouseEvent.BUTTON3 -> InputEvent.BUTTON3_DOWN_MASK;
+                default -> 0;
+            };
+        }
         dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
                 component,
                 pressed ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED,
                 System.currentTimeMillis(),
-                toAwtModifiers(modifiers),
+                awtModifiers,
                 x, y, 1, false, awtButton
         )));
     }
@@ -629,6 +650,7 @@ public final class BrowserEngine {
         private final long displayKey;
         private final AtomicBoolean initializationScheduled = new AtomicBoolean();
         private final AtomicReference<Frame> frame = new AtomicReference<>();
+        private final AtomicLong lastCapturedFrameNanos = new AtomicLong();
         private volatile CefBrowser browser;
         private volatile CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
         private volatile String requestedUrl = "";
