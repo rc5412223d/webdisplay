@@ -80,23 +80,23 @@ public final class BrowserEngine {
             }
         }
 
-        session.lastSeenNanos = System.nanoTime();
-        session.requestedUrl = url;
+        BrowserSession target = session;
+        target.lastSeenNanos = System.nanoTime();
+        target.requestedUrl = url;
 
-        if (session.browser != null) {
-            if (!url.equals(session.currentUrl) && !url.equals(session.queuedUrl)) {
-                session.queuedUrl = url;
-                CEF_EXECUTOR.execute(() -> navigate(session, url));
+        if (target.browser != null) {
+            if (!url.equals(target.currentUrl) && !url.equals(target.queuedUrl)) {
+                target.queuedUrl = url;
+                CEF_EXECUTOR.execute(() -> navigate(target, url));
             }
-            return session.startup;
+            return target.startup;
         }
 
-        if ("failed".equals(session.state) && url.equals(session.requestedUrl)) {
-            return session.startup;
+        if ("failed".equals(target.state) && url.equals(target.requestedUrl)) {
+            return target.startup;
         }
 
-        if (session.initializationScheduled.compareAndSet(false, true)) {
-            BrowserSession target = session;
+        if (target.initializationScheduled.compareAndSet(false, true)) {
             target.state = "starting";
             target.uiMessage = "Starting Chromium...";
             target.startup = ensureRuntime()
@@ -111,7 +111,7 @@ public final class BrowserEngine {
                     });
         }
 
-        return session.startup;
+        return target.startup;
     }
 
     private static synchronized CompletableFuture<Void> ensureRuntime() {

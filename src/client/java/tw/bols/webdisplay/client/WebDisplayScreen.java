@@ -332,6 +332,7 @@ public final class WebDisplayScreen extends Screen {
         browserFocus = false;
         mousePressedInBrowser = false;
         BrowserEngine.releaseInputFocus(displayKey);
+        WebDisplayClient.clearActiveScreen(this);
         super.onClose();
     }
 

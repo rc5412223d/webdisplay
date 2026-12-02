@@ -15,6 +15,30 @@ import tw.bols.webdisplay.browser.BrowserEngine;
 import tw.bols.webdisplay.network.DisplayUrlResultPayload;
 
 public final class WebDisplayClient implements ClientModInitializer {
+    private static volatile WebDisplayScreen activeScreen;
+
+    public static void setActiveScreen(WebDisplayScreen screen) {
+        activeScreen = screen;
+    }
+
+    public static void clearActiveScreen(WebDisplayScreen screen) {
+        if (activeScreen == screen) {
+            activeScreen = null;
+        }
+    }
+
+    public static void handleServerResult(
+            net.minecraft.core.BlockPos pos,
+            boolean accepted,
+            String message,
+            String url
+    ) {
+        WebDisplayScreen screen = activeScreen;
+        if (screen != null) {
+            screen.onServerResult(pos, accepted, message, url);
+        }
+    }
+
     @Override
     public void onInitializeClient() {
         BlockEntityRenderers.register(ModBlockEntities.WEB_DISPLAY, context -> new WebDisplayRenderer());
@@ -30,9 +54,9 @@ public final class WebDisplayClient implements ClientModInitializer {
                         }
                     }
 
-                    if (Minecraft.getInstance().screen instanceof WebDisplayScreen screen) {
-                        screen.onServerResult(payload.pos(), payload.accepted(), payload.message(), payload.url());
-                    }
+                    handleServerResult(
+                            payload.pos(), payload.accepted(), payload.message(), payload.url()
+                    );
                 })
         );
 
@@ -50,9 +74,9 @@ public final class WebDisplayClient implements ClientModInitializer {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
-                Minecraft.getInstance().gui.setScreen(
-                        new WebDisplayScreen(hitResult.getBlockPos(), display.getUrl())
-                );
+                WebDisplayScreen screen = new WebDisplayScreen(hitResult.getBlockPos(), display.getUrl());
+                setActiveScreen(screen);
+                Minecraft.getInstance().gui.setScreen(screen);
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
