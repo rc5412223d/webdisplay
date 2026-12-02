@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: webdisplay-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   publish:
     if: startsWith(github.ref, 'refs/heads/release/') && github.actor == github.repository_owner
@@ -100,7 +104,15 @@ jobs:
           name: WebDisplay ${{ steps.release.outputs.tag_name }}（公開測試版）
           target_commitish: ${{ github.sha }}
           files: ${{ steps.jar.outputs.jar_path }}
-          body_path: docs/RELEASE_NOTES_v0.3.2.md
+          body: |
+            ## WebDisplay v0.3.2｜公開測試版
+
+            - Minecraft 26.3 / Fabric
+            - Windows 10/11 x64 客戶端內嵌 JCEF/Chromium
+            - 世界中的螢幕支援直接滑鼠點擊與拖曳
+            - 網址資料會保存並由伺服器同步
+
+            **測試提醒：** CI 已確認建置與 JCEF Java 相依套件封裝，但本版本仍需要玩家實際測試 Minecraft 啟動、瀏覽器原生元件、畫面輸入及多人同步。請先在測試世界使用，並備份世界存檔。
           draft: false
           prerelease: true
           generate_release_notes: true
