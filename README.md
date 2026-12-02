@@ -1,69 +1,118 @@
-# WebDisplay
+# WebDisplay｜Minecraft 網頁螢幕模組
 
-A Fabric 26.3 mod that renders real Chromium web pages on placeable Minecraft display blocks.
+WebDisplay 是一款適用於 **Minecraft 26.3、Fabric** 的模組。它會在遊戲世界中新增可放置的螢幕方塊，並透過內嵌 Chromium 瀏覽器顯示真正的網頁內容（HTML、CSS、JavaScript），不只是貼上一張圖片。
 
-## Target platform
+> **目前版本：v0.3.2 公開測試版**
+>
+> CI 已確認可以編譯並封裝模組，但尚未完成 Minecraft 遊戲內的完整實測。請先在測試世界使用，暫時不要直接放到重要的正式伺服器。
 
-- Minecraft 26.3
-- Fabric Loader 0.20.1
-- Fabric API 0.167.0+26.3
-- Java 25
-- Windows 10/11 x64 client (JCEF native runtime target)
+## 功能
 
-## Implemented features
+- 在世界中放置 Web Display 螢幕方塊，支援北、南、東、西四個朝向。
+- 顯示真正的 Chromium 網頁畫面，解析度為 1280 × 720。
+- 每個螢幕有獨立的本機瀏覽器工作階段。
+- 右鍵螢幕可開啟網址工具列，支援返回、重新載入、停止、載入和清除。
+- 關閉工具列後，可直接左鍵點擊世界中的螢幕內容；支援點擊和拖曳。
+- 網址與擁有者資料會保存於 Minecraft 世界存檔。
+- 伺服器負責管理網址並同步給正在追蹤該方塊的玩家。
+- 限制每位玩家最多同時開啟 4 個瀏覽器工作階段，閒置工作階段會自動清理。
+- 限制主頁面導覽為 HTTP/HTTPS，並封鎖彈出式視窗。
+- 不提供網頁 JavaScript 到原生 Java 的橋接介面。
 
-- Craftable Web Display block with north/east/south/west facing.
-- Persistent URL and owner data for every block.
-- One independent local Chromium browser session and GPU texture per display.
-- 1280×720 off-screen Chromium rendering on the display's front face.
-- Interactive 16:9 browser screen opened by right-clicking a display.
-- Mouse movement, left/right/middle click, drag, wheel, keyboard and text input forwarding.
-- Back, Reload, Stop, Load and Clear controls; Enter submits the URL.
-- Server-authoritative URL updates, tracking-client block entity synchronization and owner/operator access control.
-- Server checks HTTP(S), 8-block update distance, target block type and ownership.
-- Browser count capped at four, idle sessions cleaned up, world disconnect closes all local sessions.
-- Popup windows and top-level non-HTTP(S) navigations are blocked.
-- No JavaScript-to-native bridge is exposed.
-- GPU textures and native browser instances are released during cleanup.
+## 系統需求
 
-## Multiplayer behavior
+| 項目 | 需求 |
+|---|---|
+| Minecraft | 26.3 |
+| 模組載入器 | Fabric Loader 0.20.1 或相容版本 |
+| Fabric API | 0.167.0+26.3 或相容版本 |
+| Java | 25 |
+| 瀏覽器執行環境 | Windows 10/11、64 位元 |
+| 模組安裝 | 遊戲客戶端與伺服器都安裝相同版本 |
 
-The server saves the canonical URL in each block entity and synchronizes it to clients tracking that block. Each player independently loads the page in their local Chromium runtime. This mod does not stream a player's browser window, cookies or session to other players; page scroll and login state remain local to each player.
+**重要：** 目前內嵌 JCEF/Chromium 的原生執行環境只支援 Windows 10/11 x64 客戶端。其他系統目前不能啟動內嵌瀏覽器。伺服器負責保存及同步螢幕資料，不需要在伺服器端顯示 Chromium 畫面。
 
-The first player to configure an unowned display becomes its owner. The owner and server operators can change or clear its URL. Players must be within 8 blocks to submit updates.
+## 下載與安裝
 
-## Usage
+1. 從本專案的 [GitHub Releases](https://github.com/rc5412223d/webdisplay/releases) 下載最新的 WebDisplay JAR。
+2. 確認 Minecraft 使用 26.3，並安裝 Fabric Loader、Fabric API。
+3. 將 WebDisplay JAR 放進客戶端的 .minecraft/mods 資料夾。
+4. 伺服器也安裝相同版本的 Fabric API 和 WebDisplay JAR。
+5. 啟動遊戲及伺服器。
 
-1. Install the mod and Fabric API on the client and server.
-2. Craft and place a Web Display block. Its front face points toward the player.
-3. Right-click the block to open its URL toolbar.
-4. Enter an HTTP or HTTPS address and press Load (or Enter).
-5. Left-click the rendered browser surface in the world to interact with page elements; the click is mapped to the corresponding Chromium pixel and will not mine the display. Right-click opens the browser toolbar. In the toolbar preview, use mouse, wheel and keyboard directly.
-6. Use Back, Reload or Stop as needed. Clear removes the block's saved URL and stops its browser session.
+第一次在 Windows 客戶端啟動瀏覽器時，模組會下載並解壓縮 JCEF 原生執行檔至遊戲工作目錄下的 webdisplay/jcef。第一次啟動需要網路連線，請稍候讓下載完成。
 
-The first Chromium startup downloads and extracts its Windows native runtime into `webdisplay/jcef`; internet access is required for the first launch.
+## 如何取得螢幕方塊
 
-## Resource limits and compatibility
+**創造模式：** 打開創造模式物品欄，在「建築方塊」分類尋找「網頁顯示器（Web Display）」。
 
-- Maximum four browser instances per client; inactive sessions close after 30 seconds.
-- Chromium uses 1280×720 off-screen frames with a reduced frame/upload rate to limit load.
-- Native JCEF is currently supported on Windows 10/11 x64. Other operating systems can use the common block data but cannot start the embedded browser.
-- Websites requiring unusual DRM, hardware video decode, native file dialogs, downloads or pop-up windows may not work. Pop-ups and non-HTTP(S) top-level navigation are intentionally blocked.
+**指令：**
 
-## Validation status
+```mcfunction
+/give @s webdisplay:web_display 1
+```
 
-GitHub Actions compiles the mod and packages its JAR on Windows. This confirms source/API compatibility and artifact creation, not actual in-game behavior. Test on a Windows 10/11 x64 Minecraft 26.3 Fabric client and a dedicated server before using it on a public server.
+**合成配方：**
 
-## Build
+```text
+鐵錠 玻璃片 鐵錠
+鐵錠 紅石粉 鐵錠
+鐵錠 鐵錠 鐵錠
+```
 
-Install Java 25 and Gradle 9.8.2, then run:
+## 使用方法
+
+1. 放置 Web Display 方塊。螢幕正面會朝向放置時玩家面對的方向。
+2. 對螢幕按右鍵，開啟網址工具列。
+3. 在網址欄輸入完整的 http:// 或 https:// 網址。
+4. 按「載入」或在網址欄按 Enter。
+5. 等待 Chromium 載入網頁並顯示在螢幕上。
+6. 關閉工具列後，對準螢幕正面，以左鍵直接點擊或拖曳網頁內容。
+7. 需要返回、重新載入、停止或更換網址時，再次對螢幕按右鍵開啟工具列。
+
+目前世界中的直接操作已支援滑鼠點擊及拖曳；滾輪和鍵盤輸入可以在右鍵開啟的瀏覽器工具列預覽畫面中使用。右鍵在世界中會開啟工具列，不會當作網頁的右鍵選單。
+
+## 多人與權限
+
+- 第一位設定尚未設定網址的螢幕玩家會成為擁有者。
+- 只有螢幕擁有者或伺服器管理員可以更改或清除網址。
+- 設定網址時，玩家必須距離螢幕 8 格以內。
+- 伺服器保存螢幕網址，並同步給正在追蹤該方塊的客戶端。
+- 每位玩家都在自己的電腦上載入網頁；模組不會串流分享任何玩家的瀏覽器視窗。
+- 網頁登入狀態、Cookie、捲動位置等資料是各玩家本機獨立的，不會同步給其他玩家。
+
+## 效能與相容性限制
+
+- 每位玩家最多同時建立 4 個瀏覽器工作階段。
+- 閒置 30 秒的瀏覽器工作階段會被清理。
+- 網頁以 1280 × 720 離屏畫面渲染，並限制畫面複製與 GPU 更新頻率。
+- 需要特殊 DRM、硬體影片解碼、原生檔案選擇視窗、下載或彈出視窗的網站可能無法正常使用。
+- 目前只允許 HTTP/HTTPS 主頁面導覽，彈出式視窗會被封鎖。
+
+## 測試狀態
+
+GitHub Actions 會在 Windows 執行 Java 25 / Gradle 建置，並檢查 JAR 是否包含必要的 JCEF Java 相依套件。建置成功不等於遊戲內功能已完整驗證。
+
+仍需要實際測試：
+
+- Windows 10/11 第一次下載、啟動及關閉 JCEF。
+- 單人世界及專用伺服器的網址保存與多人同步。
+- 四個方向的方塊畫面、點擊座標和拖曳操作。
+- 多個螢幕同時執行時的效能、記憶體及資源清理。
+- 不同網站的表單、登入、動態內容與影片相容性。
+
+若遇到問題，請提供客戶端 .minecraft/logs/latest.log；若是伺服器同步問題，也請提供伺服器的 latest.log。
+
+## 從原始碼建置
+
+需要 Java 25 與 Gradle 9.8.2：
 
 ```powershell
 gradle build
 ```
 
-The JAR is generated in `build/libs/`. GitHub Actions uploads a `WebDisplay-26.3-Fabric` artifact.
+模組 JAR 會產生在 build/libs/。GitHub Actions 也會上傳建置 Artifact；正式測試版本則會放在 GitHub Releases。
 
-## License
+## 授權
 
-MIT. See [LICENSE](LICENSE).
+本專案使用 MIT License，詳見 LICENSE。
