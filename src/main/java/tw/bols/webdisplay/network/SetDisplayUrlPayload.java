@@ -1,5 +1,7 @@
 package tw.bols.webdisplay.network;
 
+import java.nio.charset.StandardCharsets;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -20,7 +22,7 @@ public record SetDisplayUrlPayload(BlockPos pos, String url) implements CustomPa
             );
 
     public SetDisplayUrlPayload {
-        if (pos == null || url == null || url.length() > 2048) {
+        if (pos == null || url == null || url.getBytes(StandardCharsets.UTF_8).length > 2048) {
             throw new IllegalArgumentException("Invalid WebDisplay URL payload.");
         }
     }
