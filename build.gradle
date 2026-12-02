@@ -25,15 +25,29 @@ repositories {
     mavenCentral()
 }
 
+def jcefMavenVersion = "152.0.6"
+def jcefApiVersion = "jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83"
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    // JCEF is client-only at runtime. The library is nested in the mod JAR;
-    // its matching Windows x64 native bundle is downloaded on first launch.
-    clientImplementation "me.friwi:jcefmaven:152.0.6"
-    include "me.friwi:jcefmaven:152.0.6"
+    // JCEF Maven's API and runtime helpers are client-only. Declare the
+    // dependencies explicitly so Loom nests every required Java library.
+    clientImplementation "me.friwi:jcefmaven:${jcefMavenVersion}"
+    clientImplementation "me.friwi:jcef-api:${jcefApiVersion}"
+    clientImplementation "org.apache.commons:commons-compress:1.28.0"
+    clientImplementation "com.google.code.gson:gson:2.11.0"
+    clientImplementation "me.friwi:jogl-all:v2.4.0"
+    clientImplementation "me.friwi:gluegen-rt:v2.4.0"
+
+    include "me.friwi:jcefmaven:${jcefMavenVersion}"
+    include "me.friwi:jcef-api:${jcefApiVersion}"
+    include "org.apache.commons:commons-compress:1.28.0"
+    include "com.google.code.gson:gson:2.11.0"
+    include "me.friwi:jogl-all:v2.4.0"
+    include "me.friwi:gluegen-rt:v2.4.0"
 }
 
 processResources {
