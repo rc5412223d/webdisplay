@@ -84,9 +84,14 @@ public final class BrowserEngine {
         session.requestedUrl = url;
 
         if (session.browser != null) {
-            if (!url.equals(session.currentUrl)) {
+            if (!url.equals(session.currentUrl) && !url.equals(session.queuedUrl)) {
+                session.queuedUrl = url;
                 CEF_EXECUTOR.execute(() -> navigate(session, url));
             }
+            return session.startup;
+        }
+
+        if ("failed".equals(session.state) && url.equals(session.requestedUrl)) {
             return session.startup;
         }
 
@@ -129,7 +134,7 @@ public final class BrowserEngine {
                 File installDir = new File(System.getProperty("user.dir"), "webdisplay/jcef");
                 builder.setInstallDir(installDir);
                 builder.getCefSettings().windowless_rendering_enabled = true;
-                builder.addJcefArgs("--disable-gpu", "--disable-gpu-compositing", "--no-sandbox");
+                builder.addJcefArgs("--disable-gpu", "--disable-gpu-compositing");
                 builder.setAppHandler(new MavenCefAppHandlerAdapter() {
                     @Override
                     public void stateHasChanged(CefApp.CefAppState newState) {
@@ -199,16 +204,21 @@ public final class BrowserEngine {
         CefBrowser browser = session.browser;
         if (browser == null || SESSIONS.get(session.displayKey) != session) {
             session.requestedUrl = url;
+            session.queuedUrl = "";
             return;
         }
         if (!WebDisplayUrlPolicy.isAllowed(url)) {
+            session.queuedUrl = "";
             session.uiMessage = "Blocked non-HTTP(S) URL.";
             return;
         }
-        browser.loadURL(url);
-        session.currentUrl = url;
-        session.state = "loading";
-        session.uiMessage = "Loading " + url;
+        if (!url.equals(session.currentUrl)) {
+            browser.loadURL(url);
+            session.currentUrl = url;
+            session.state = "loading";
+            session.uiMessage = "Loading " + url;
+        }
+        session.queuedUrl = "";
     }
 
     private static void captureFrame(BrowserSession session, CefPaintEvent event) {
@@ -502,12 +512,14 @@ public final class BrowserEngine {
     }
 
     public static synchronized void shutdown() {
-        for (BrowserSession session : SESSIONS.values()) {
-            disposeBrowser(session);
-        }
+        var closingSessions = java.util.List.copyOf(SESSIONS.values());
         SESSIONS.clear();
 
+        // All native CEF browser and app disposal is serialized on the CEF executor.
         CEF_EXECUTOR.execute(() -> {
+            for (BrowserSession session : closingSessions) {
+                disposeBrowser(session);
+            }
             try {
                 if (cefClient != null) {
                     cefClient.dispose();
@@ -517,7 +529,9 @@ public final class BrowserEngine {
                     cefApp.dispose();
                     cefApp = null;
                 }
-                runtimeStartup = null;
+                synchronized (BrowserEngine.class) {
+                    runtimeStartup = null;
+                }
                 WebDisplayMod.LOGGER.info("WebDisplay Chromium runtime shut down.");
             } catch (Throwable error) {
                 WebDisplayMod.LOGGER.warn("Error while shutting down Chromium.", error);
@@ -541,6 +555,7 @@ public final class BrowserEngine {
         private volatile CefBrowser browser;
         private volatile CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
         private volatile String requestedUrl = "";
+        private volatile String queuedUrl = "";
         private volatile String currentUrl = "";
         private volatile String state = "not_started";
         private volatile String uiMessage = "Waiting for browser startup.";
