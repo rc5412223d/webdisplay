@@ -6,11 +6,15 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
-import java.nio.ByteBuffer;
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -21,107 +25,194 @@ import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefPaintEvent;
 import tw.bols.webdisplay.WebDisplayMod;
+import tw.bols.webdisplay.WebDisplayUrlPolicy;
 
 /**
- * Shared Chromium browser runtime.
- *
- * JCEF's off-screen browser exposes an AWT component whose listeners forward
- * synthetic input events into CEF. Input events are dispatched on the AWT
- * event queue; frame uploads remain on Minecraft's client thread.
+ * Shared CEF runtime with one isolated browser per displayed block.
+ * Browsers are created and disposed on a single lifecycle executor.
  */
 public final class BrowserEngine {
     public static final int VIEW_WIDTH = 1280;
     public static final int VIEW_HEIGHT = 720;
+    public static final int MAX_BROWSER_SESSIONS = 4;
+    private static final long SESSION_IDLE_NANOS = 30_000_000_000L;
 
-    private static final ExecutorService CEF_STARTER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WebDisplay-CEF-Startup");
+    private static final ExecutorService CEF_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "WebDisplay-CEF");
         thread.setDaemon(true);
         return thread;
     });
 
-    private static final AtomicReference<Frame> FRAME = new AtomicReference<>();
+    private static final Map<Long, BrowserSession> SESSIONS = new ConcurrentHashMap<>();
     private static volatile CefApp cefApp;
     private static volatile CefClient cefClient;
-    private static volatile CefBrowser browser;
-    private static volatile String state = "not_started";
-    private static volatile String currentUrl = "";
-    private static volatile String uiMessage = "Enter a web address and press Load.";
-    private static volatile CompletableFuture<Void> startup;
+    private static volatile CompletableFuture<Void> runtimeStartup;
 
     private BrowserEngine() {
     }
 
-    public static synchronized CompletableFuture<Void> load(String url) {
-        if (!UrlPolicy.isAllowed(url)) {
+    public static CompletableFuture<Void> open(long displayKey, String url) {
+        if (!WebDisplayUrlPolicy.isAllowed(url)) {
             return CompletableFuture.failedFuture(
                     new IllegalArgumentException("Only absolute HTTP(S) URLs are allowed.")
             );
         }
 
-        if (startup == null) {
-            state = "starting";
-            startup = CompletableFuture.runAsync(() -> startAndLoad(url), CEF_STARTER);
-            currentUrl = url;
-            uiMessage = "Starting Chromium...";
-        } else {
-            startup = startup.thenRunAsync(() -> {
-                CefBrowser current = browser;
-                if (current == null) {
-                    throw new IllegalStateException("Chromium browser is not ready.");
+        BrowserSession session;
+        synchronized (BrowserEngine.class) {
+            session = SESSIONS.get(displayKey);
+            if (session == null) {
+                if (SESSIONS.size() >= MAX_BROWSER_SESSIONS) {
+                    BrowserSession oldest = SESSIONS.values().stream()
+                            .filter(candidate -> candidate.lastSeenNanos < System.nanoTime() - 2_000_000_000L)
+                            .min((a, b) -> Long.compare(a.lastSeenNanos, b.lastSeenNanos))
+                            .orElse(null);
+                    if (oldest == null) {
+                        return CompletableFuture.failedFuture(
+                                new IllegalStateException("Browser limit reached (max " + MAX_BROWSER_SESSIONS + ").")
+                        );
+                    }
+                    close(oldest.displayKey);
                 }
-                current.loadURL(url);
-                currentUrl = url;
-                state = "loading";
-                uiMessage = "Loading " + url;
-            }, CEF_STARTER);
+
+                session = new BrowserSession(displayKey);
+                SESSIONS.put(displayKey, session);
+            }
         }
 
-        return startup;
+        session.lastSeenNanos = System.nanoTime();
+        session.requestedUrl = url;
+
+        if (session.browser != null) {
+            if (!url.equals(session.currentUrl)) {
+                CEF_EXECUTOR.execute(() -> navigate(session, url));
+            }
+            return session.startup;
+        }
+
+        if (session.initializationScheduled.compareAndSet(false, true)) {
+            BrowserSession target = session;
+            target.state = "starting";
+            target.uiMessage = "Starting Chromium...";
+            target.startup = ensureRuntime()
+                    .thenRunAsync(() -> createBrowser(target), CEF_EXECUTOR)
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            target.state = "failed";
+                            target.uiMessage = "Chromium startup failed: " + rootMessage(error);
+                            target.initializationScheduled.set(false);
+                            WebDisplayMod.LOGGER.error("Could not start browser for display {}.", displayKey, error);
+                        }
+                    });
+        }
+
+        return session.startup;
     }
 
-    private static void startAndLoad(String url) {
-        try {
-            CefAppBuilder builder = new CefAppBuilder();
-            File installDir = new File(
-                    System.getProperty("user.dir"),
-                    "webdisplay/jcef"
-            );
-            builder.setInstallDir(installDir);
-            builder.getCefSettings().windowless_rendering_enabled = true;
-            builder.addJcefArgs("--disable-gpu", "--disable-gpu-compositing");
-            builder.setAppHandler(new MavenCefAppHandlerAdapter() {
-                @Override
-                public void stateHasChanged(CefApp.CefAppState newState) {
-                    if (newState == CefApp.CefAppState.TERMINATED) {
-                        state = "terminated";
+    private static synchronized CompletableFuture<Void> ensureRuntime() {
+        if (cefApp != null && cefClient != null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (runtimeStartup != null) {
+            return runtimeStartup;
+        }
+
+        runtimeStartup = CompletableFuture.runAsync(() -> {
+            String os = System.getProperty("os.name", "").toLowerCase();
+            String arch = System.getProperty("os.arch", "").toLowerCase();
+            if (!os.startsWith("windows") || !(arch.equals("amd64") || arch.equals("x86_64"))) {
+                throw new IllegalStateException("The embedded browser currently supports Windows 10/11 x64 only.");
+            }
+
+            try {
+                CefAppBuilder builder = new CefAppBuilder();
+                File installDir = new File(System.getProperty("user.dir"), "webdisplay/jcef");
+                builder.setInstallDir(installDir);
+                builder.getCefSettings().windowless_rendering_enabled = true;
+                builder.addJcefArgs("--disable-gpu", "--disable-gpu-compositing", "--no-sandbox");
+                builder.setAppHandler(new MavenCefAppHandlerAdapter() {
+                    @Override
+                    public void stateHasChanged(CefApp.CefAppState newState) {
+                        if (newState == CefApp.CefAppState.TERMINATED) {
+                            WebDisplayMod.LOGGER.info("Chromium runtime terminated.");
+                        }
                     }
+                });
+
+                cefApp = builder.build();
+                cefClient = cefApp.createClient();
+                WebDisplayMod.LOGGER.info("WebDisplay Chromium runtime initialized.");
+            } catch (Throwable error) {
+                throw new IllegalStateException("Could not initialize JCEF. Check the native runtime download and Windows security settings.", error);
+            }
+        }, CEF_EXECUTOR).whenComplete((ignored, error) -> {
+            if (error != null) {
+                synchronized (BrowserEngine.class) {
+                    runtimeStartup = null;
                 }
-            });
+            }
+        });
 
-            cefApp = builder.build();
-            cefClient = cefApp.createClient();
-            browser = cefClient.createBrowser("about:blank", true, false);
+        return runtimeStartup;
+    }
 
+    private static void createBrowser(BrowserSession session) {
+        if (SESSIONS.get(session.displayKey) != session) {
+            return;
+        }
+
+        try {
+            CefClient client = cefClient;
+            if (client == null) {
+                throw new IllegalStateException("CEF client is not available.");
+            }
+
+            String url = session.requestedUrl;
+            CefBrowser browser = client.createBrowser(url, true, false);
             if (browser.getRenderHandler() == null) {
                 throw new IllegalStateException("JCEF did not create an off-screen render handler.");
             }
 
-            browser.getRenderHandler().setOnPaintListener(BrowserEngine::captureFrame);
+            browser.getRenderHandler().setOnPaintListener(event -> captureFrame(session, event));
             browser.getUIComponent().setSize(VIEW_WIDTH, VIEW_HEIGHT);
-            browser.setWindowlessFrameRate(30);
-            browser.loadURL(url);
-            currentUrl = url;
-            state = "loading";
-            uiMessage = "Chromium started. Waiting for page paint...";
-            WebDisplayMod.LOGGER.info("Chromium browser initialized for WebDisplay.");
+            browser.setWindowlessFrameRate(20);
+
+            session.browser = browser;
+            session.currentUrl = url;
+            session.state = "loading";
+            session.uiMessage = "Loading " + url;
+            session.initializationScheduled.set(false);
+            WebDisplayMod.LOGGER.info("Started Chromium browser for display key {}.", session.displayKey);
+
+            if (!url.equals(session.requestedUrl)) {
+                navigate(session, session.requestedUrl);
+            }
         } catch (Throwable error) {
-            state = "failed";
-            throw new IllegalStateException("Could not initialize the JCEF browser runtime.", error);
+            session.state = "failed";
+            session.uiMessage = "Browser error: " + rootMessage(error);
+            session.initializationScheduled.set(false);
+            WebDisplayMod.LOGGER.error("Could not create Chromium browser for display {}.", session.displayKey, error);
         }
     }
 
-    private static void captureFrame(CefPaintEvent event) {
-        if (event == null || event.getPopup()) {
+    private static void navigate(BrowserSession session, String url) {
+        CefBrowser browser = session.browser;
+        if (browser == null || SESSIONS.get(session.displayKey) != session) {
+            session.requestedUrl = url;
+            return;
+        }
+        if (!WebDisplayUrlPolicy.isAllowed(url)) {
+            session.uiMessage = "Blocked non-HTTP(S) URL.";
+            return;
+        }
+        browser.loadURL(url);
+        session.currentUrl = url;
+        session.state = "loading";
+        session.uiMessage = "Loading " + url;
+    }
+
+    private static void captureFrame(BrowserSession session, CefPaintEvent event) {
+        if (event == null || event.getPopup() || SESSIONS.get(session.displayKey) != session) {
             return;
         }
 
@@ -132,7 +223,7 @@ public final class BrowserEngine {
 
         int width = event.getWidth();
         int height = event.getHeight();
-        if (width <= 0 || height <= 0 || rendered.remaining() < width * height * 4) {
+        if (width != VIEW_WIDTH || height != VIEW_HEIGHT || rendered.remaining() < width * height * 4) {
             return;
         }
 
@@ -140,112 +231,125 @@ public final class BrowserEngine {
         pixels.rewind();
         byte[] bgra = new byte[width * height * 4];
         pixels.get(bgra);
-
-        FRAME.set(new Frame(width, height, bgra, System.nanoTime()));
-        state = "rendering";
-        uiMessage = "Page frame received.";
+        session.frame.set(new Frame(width, height, bgra, System.nanoTime()));
+        session.state = "rendering";
+        session.uiMessage = "Page frame received.";
     }
 
-    public static String getCurrentUrl() {
-        return currentUrl;
+    public static void touch(long displayKey) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        if (session != null) {
+            session.lastSeenNanos = System.nanoTime();
+        }
     }
 
-    public static String getUiMessage() {
-        return uiMessage;
+    public static void pruneIdleSessions() {
+        long cutoff = System.nanoTime() - SESSION_IDLE_NANOS;
+        for (BrowserSession session : SESSIONS.values()) {
+            if (session.lastSeenNanos < cutoff) {
+                close(session.displayKey);
+            }
+        }
     }
 
-    public static void setUiMessage(String message) {
-        uiMessage = message == null ? "" : message;
+    public static Set<Long> activeSessionKeys() {
+        return Set.copyOf(SESSIONS.keySet());
     }
 
-    public static void goBack() {
-        CEF_STARTER.execute(() -> {
-            CefBrowser current = browser;
-            if (current != null && current.canGoBack()) {
-                current.goBack();
-                state = "loading";
-                uiMessage = "Navigating back...";
+    public static Frame getLatestFrame(long displayKey) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        return session == null ? null : session.frame.get();
+    }
+
+    public static String getCurrentUrl(long displayKey) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        return session == null ? "" : session.currentUrl;
+    }
+
+    public static String getState(long displayKey) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        return session == null ? "not_started" : session.state;
+    }
+
+    public static String getUiMessage(long displayKey) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        return session == null ? "Open this display to start Chromium." : session.uiMessage;
+    }
+
+    public static void setUiMessage(long displayKey, String message) {
+        BrowserSession session = SESSIONS.get(displayKey);
+        if (session != null) {
+            session.uiMessage = message == null ? "" : message;
+        }
+    }
+
+    public static void goBack(long displayKey) {
+        runOnCef(displayKey, session -> {
+            if (session.browser.canGoBack()) {
+                session.browser.goBack();
+                session.state = "loading";
+                session.uiMessage = "Navigating back...";
             } else {
-                uiMessage = "No previous page in browser history.";
+                session.uiMessage = "No previous page in browser history.";
             }
         });
     }
 
-    public static void reload() {
-        CEF_STARTER.execute(() -> {
-            CefBrowser current = browser;
-            if (current != null) {
-                current.reload();
-                state = "loading";
-                uiMessage = "Reloading page...";
-            } else {
-                uiMessage = "Browser has not started yet.";
-            }
+    public static void reload(long displayKey) {
+        runOnCef(displayKey, session -> {
+            session.browser.reload();
+            session.state = "loading";
+            session.uiMessage = "Reloading page...";
         });
     }
 
-    public static void stop() {
-        CEF_STARTER.execute(() -> {
-            CefBrowser current = browser;
-            if (current != null) {
-                current.stopLoad();
-                state = "stopped_loading";
-                uiMessage = "Stopped page loading.";
-            }
+    public static void stop(long displayKey) {
+        runOnCef(displayKey, session -> {
+            session.browser.stopLoad();
+            session.state = "stopped_loading";
+            session.uiMessage = "Stopped page loading.";
         });
     }
 
-    /** Give keyboard focus to the off-screen Chromium view. */
-    public static void requestInputFocus() {
-        dispatchToBrowser(component -> {
-            CefBrowser current = browser;
-            if (current != null) {
-                current.setFocus(true);
+    public static void requestInputFocus(long displayKey) {
+        dispatchToBrowser(displayKey, component -> {
+            BrowserSession session = SESSIONS.get(displayKey);
+            if (session != null && session.browser != null) {
+                session.browser.setFocus(true);
             }
             component.requestFocusInWindow();
         });
     }
 
-    /** Remove keyboard focus without closing the browser. */
-    public static void releaseInputFocus() {
-        dispatchToBrowser(component -> {
-            CefBrowser current = browser;
-            if (current != null) {
-                current.setFocus(false);
+    public static void releaseInputFocus(long displayKey) {
+        dispatchToBrowser(displayKey, component -> {
+            BrowserSession session = SESSIONS.get(displayKey);
+            if (session != null && session.browser != null) {
+                session.browser.setFocus(false);
             }
         });
     }
 
-    public static void sendMouseMove(int x, int y, boolean dragging, int modifiers) {
-        dispatchToBrowser(component -> {
-            int eventId = dragging ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED;
-            component.dispatchEvent(new MouseEvent(
-                    component, eventId, System.currentTimeMillis(),
-                    toAwtModifiers(modifiers), x, y, 0, false
-            ));
-        });
-    }
-
-    public static void sendMouseLeave(int x, int y) {
-        dispatchToBrowser(component -> component.dispatchEvent(new MouseEvent(
-                component, MouseEvent.MOUSE_EXITED, System.currentTimeMillis(),
-                0, x, y, 0, false
+    public static void sendMouseMove(long key, int x, int y, boolean dragging, int modifiers) {
+        dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
+                component, dragging ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED,
+                System.currentTimeMillis(), toAwtModifiers(modifiers), x, y, 0, false
         )));
     }
 
-    public static void sendMouseButton(int button, boolean pressed, int x, int y, int modifiers) {
-        // Minecraft 26.3 reports SDL mouse buttons: LEFT=1, MIDDLE=2, RIGHT=3.
+    public static void sendMouseButton(long key, int button, boolean pressed, int x, int y, int modifiers) {
+        // Minecraft mouse button values follow GLFW: left=0, right=1, middle=2.
         int awtButton = switch (button) {
-            case 1 -> MouseEvent.BUTTON1;
+            case 0 -> MouseEvent.BUTTON1;
+            case 1 -> MouseEvent.BUTTON3;
             case 2 -> MouseEvent.BUTTON2;
-            case 3 -> MouseEvent.BUTTON3;
             default -> MouseEvent.NOBUTTON;
         };
         if (awtButton == MouseEvent.NOBUTTON) {
             return;
         }
 
-        dispatchToBrowser(component -> component.dispatchEvent(new MouseEvent(
+        dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
                 component,
                 pressed ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED,
                 System.currentTimeMillis(),
@@ -254,85 +358,77 @@ public final class BrowserEngine {
         )));
     }
 
-    public static void sendMouseWheel(int x, int y, double verticalAmount, int modifiers) {
+    public static void sendMouseWheel(long key, int x, int y, double verticalAmount, int modifiers) {
         if (verticalAmount == 0.0D) {
             return;
         }
 
         int rotation = verticalAmount > 0.0D ? -1 : 1;
-        int scrollAmount = Math.max(1, (int) Math.ceil(Math.abs(verticalAmount)));
-        dispatchToBrowser(component -> component.dispatchEvent(new MouseWheelEvent(
-                component,
-                MouseEvent.MOUSE_WHEEL,
-                System.currentTimeMillis(),
-                toAwtModifiers(modifiers),
-                x, y, 0, false,
-                MouseWheelEvent.WHEEL_UNIT_SCROLL,
-                scrollAmount,
-                rotation
+        int amount = Math.max(1, (int) Math.ceil(Math.abs(verticalAmount)));
+        dispatchToBrowser(key, component -> component.dispatchEvent(new MouseWheelEvent(
+                component, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                toAwtModifiers(modifiers), x, y, 0, false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL, amount, rotation
         )));
     }
 
-    public static void sendKeyPressed(int sdlScancode, int modifiers) {
-        sendKey(sdlScancode, modifiers, KeyEvent.KEY_PRESSED);
+    public static void sendKeyPressed(long key, int scanCode, int modifiers) {
+        sendKey(key, scanCode, modifiers, KeyEvent.KEY_PRESSED);
     }
 
-    public static void sendKeyReleased(int sdlScancode, int modifiers) {
-        sendKey(sdlScancode, modifiers, KeyEvent.KEY_RELEASED);
+    public static void sendKeyReleased(long key, int scanCode, int modifiers) {
+        sendKey(key, scanCode, modifiers, KeyEvent.KEY_RELEASED);
     }
 
-    private static void sendKey(int sdlScancode, int modifiers, int eventId) {
-        int awtKeyCode = toAwtKeyCode(sdlScancode);
+    private static void sendKey(long key, int scanCode, int modifiers, int eventId) {
+        int awtKeyCode = toAwtKeyCode(scanCode);
         if (awtKeyCode == KeyEvent.VK_UNDEFINED) {
             return;
         }
 
-        dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
-                component,
-                eventId,
-                System.currentTimeMillis(),
-                toAwtModifiers(modifiers),
-                awtKeyCode,
-                KeyEvent.CHAR_UNDEFINED
+        dispatchToBrowser(key, component -> component.dispatchEvent(new KeyEvent(
+                component, eventId, System.currentTimeMillis(),
+                toAwtModifiers(modifiers), awtKeyCode, KeyEvent.CHAR_UNDEFINED
         )));
     }
 
-    public static void sendCodepoint(int codepoint, int modifiers) {
+    public static void sendCodepoint(long key, int codepoint, int modifiers) {
         if (!Character.isValidCodePoint(codepoint) || Character.isISOControl(codepoint)) {
             return;
         }
 
-        // AWT represents KEY_TYPED input as UTF-16 chars. Dispatch both halves
-        // for supplementary Unicode characters so Chromium receives the pair.
         for (char character : Character.toChars(codepoint)) {
-            dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
-                    component,
-                    KeyEvent.KEY_TYPED,
-                    System.currentTimeMillis(),
-                    toAwtModifiers(modifiers),
-                    KeyEvent.VK_UNDEFINED,
-                    character
+            dispatchToBrowser(key, component -> component.dispatchEvent(new KeyEvent(
+                    component, KeyEvent.KEY_TYPED, System.currentTimeMillis(),
+                    toAwtModifiers(modifiers), KeyEvent.VK_UNDEFINED, character
             )));
         }
     }
 
-    private static void dispatchToBrowser(Consumer<Component> event) {
+    private static void dispatchToBrowser(long key, Consumer<Component> event) {
         EventQueue.invokeLater(() -> {
-            CefBrowser current = browser;
-            if (current == null) {
+            BrowserSession session = SESSIONS.get(key);
+            if (session == null || session.browser == null) {
                 return;
             }
-
-            Component component = current.getUIComponent();
+            Component component = session.browser.getUIComponent();
             if (component != null) {
                 event.accept(component);
             }
         });
     }
 
+    private static void runOnCef(long key, Consumer<BrowserSession> action) {
+        CEF_EXECUTOR.execute(() -> {
+            BrowserSession session = SESSIONS.get(key);
+            if (session != null && session.browser != null) {
+                action.accept(session);
+            }
+        });
+    }
+
     private static int toAwtModifiers(int modifiers) {
         int result = 0;
-        // SDL3 modifier masks used by Minecraft 26.3.
         if ((modifiers & 0x0003) != 0) result |= InputEvent.SHIFT_DOWN_MASK;
         if ((modifiers & 0x00C0) != 0) result |= InputEvent.CTRL_DOWN_MASK;
         if ((modifiers & 0x0300) != 0) result |= InputEvent.ALT_DOWN_MASK;
@@ -340,18 +436,12 @@ public final class BrowserEngine {
         return result;
     }
 
-    private static int toAwtKeyCode(int scancode) {
-        if (scancode >= 4 && scancode <= 29) {
-            return KeyEvent.VK_A + scancode - 4;
-        }
-        if (scancode >= 30 && scancode <= 38) {
-            return KeyEvent.VK_1 + scancode - 30;
-        }
-        if (scancode >= 58 && scancode <= 69) {
-            return KeyEvent.VK_F1 + scancode - 58;
-        }
+    private static int toAwtKeyCode(int scanCode) {
+        if (scanCode >= 4 && scanCode <= 29) return KeyEvent.VK_A + scanCode - 4;
+        if (scanCode >= 30 && scanCode <= 38) return KeyEvent.VK_1 + scanCode - 30;
+        if (scanCode >= 58 && scanCode <= 69) return KeyEvent.VK_F1 + scanCode - 58;
 
-        return switch (scancode) {
+        return switch (scanCode) {
             case 39 -> KeyEvent.VK_0;
             case 40 -> KeyEvent.VK_ENTER;
             case 41 -> KeyEvent.VK_ESCAPE;
@@ -388,26 +478,37 @@ public final class BrowserEngine {
         };
     }
 
-    public static boolean isAvailable() {
-        return browser != null;
+    public static synchronized void close(long displayKey) {
+        BrowserSession removed = SESSIONS.remove(displayKey);
+        if (removed == null) {
+            return;
+        }
+        CEF_EXECUTOR.execute(() -> disposeBrowser(removed));
     }
 
-    public static String getState() {
-        return state;
-    }
-
-    public static Frame getLatestFrame() {
-        return FRAME.get();
-    }
-
-    public static void shutdown() {
-        CEF_STARTER.execute(() -> {
-            try {
-                if (browser != null) {
-                    browser.getRenderHandler().setOnPaintListener(null);
-                    browser.close(true);
-                    browser = null;
+    private static void disposeBrowser(BrowserSession session) {
+        try {
+            if (session.browser != null) {
+                if (session.browser.getRenderHandler() != null) {
+                    session.browser.getRenderHandler().setOnPaintListener(null);
                 }
+                session.browser.close(true);
+                session.browser = null;
+            }
+        } catch (Throwable error) {
+            WebDisplayMod.LOGGER.warn("Could not dispose Chromium browser for display {}.", session.displayKey, error);
+        }
+        session.frame.set(null);
+    }
+
+    public static synchronized void shutdown() {
+        for (BrowserSession session : SESSIONS.values()) {
+            disposeBrowser(session);
+        }
+        SESSIONS.clear();
+
+        CEF_EXECUTOR.execute(() -> {
+            try {
                 if (cefClient != null) {
                     cefClient.dispose();
                     cefClient = null;
@@ -416,15 +517,38 @@ public final class BrowserEngine {
                     cefApp.dispose();
                     cefApp = null;
                 }
-                FRAME.set(null);
-                startup = null;
-                currentUrl = "";
-                uiMessage = "Browser closed.";
-                state = "stopped";
+                runtimeStartup = null;
+                WebDisplayMod.LOGGER.info("WebDisplay Chromium runtime shut down.");
             } catch (Throwable error) {
                 WebDisplayMod.LOGGER.warn("Error while shutting down Chromium.", error);
             }
         });
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable cause = error;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        String message = cause.getMessage();
+        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
+    }
+
+    private static final class BrowserSession {
+        private final long displayKey;
+        private final AtomicBoolean initializationScheduled = new AtomicBoolean();
+        private final AtomicReference<Frame> frame = new AtomicReference<>();
+        private volatile CefBrowser browser;
+        private volatile CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
+        private volatile String requestedUrl = "";
+        private volatile String currentUrl = "";
+        private volatile String state = "not_started";
+        private volatile String uiMessage = "Waiting for browser startup.";
+        private volatile long lastSeenNanos = System.nanoTime();
+
+        private BrowserSession(long displayKey) {
+            this.displayKey = displayKey;
+        }
     }
 
     public record Frame(int width, int height, byte[] bgra, long capturedAtNanos) {

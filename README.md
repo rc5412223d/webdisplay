@@ -1,66 +1,66 @@
 # WebDisplay
 
-Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Chromium.
+A Fabric 26.3 mod that renders real Chromium web pages on placeable Minecraft display blocks.
 
-## Current milestone: 0.2.2
-
-- Placeable Web Display block and item.
-- Client URL-entry screen with strict HTTP(S)-only validation.
-- URL field remembers the current browser address while the screen is reopened.
-- Back, Reload and Stop controls run on the JCEF worker thread.
-- JCEF / Chromium runtime initialized in off-screen rendering mode.
-- Browser paint callbacks capture BGRA frames.
-- Captured frames are converted into a Minecraft dynamic texture on the client tick.
-- The dynamic texture is rendered on the north face of every Web Display block on that client.
-- The URL screen now includes a 16:9 interactive browser preview using the same live texture.
-- Mouse move, left/right/middle click, drag, wheel, keyboard press/release and typed characters are forwarded to the JCEF off-screen browser.
-- Client shutdown releases the dynamic texture and schedules JCEF browser cleanup.
-- JCEF is included as a nested client library; native Windows binaries are downloaded to `webdisplay/jcef` on first browser launch.
-
-**Current prototype limitations:**
-- One browser instance and one browser frame are shared by all Web Display blocks on the same client.
-- The rendered block face is currently the north face only.
-- Browser input is currently available through the interactive preview in the URL screen; direct raycast interaction on the physical block face is not implemented yet.
-- The URL is currently selected locally; server-authoritative URL synchronization is not implemented yet.
-- Native JCEF startup and in-game rendering still need a real Minecraft client test; a successful CI build confirms compilation, not runtime compatibility.
-
-## Toolchain
+## Target platform
 
 - Minecraft 26.3
 - Fabric Loader 0.20.1
 - Fabric API 0.167.0+26.3
 - Java 25
-- Gradle 9.8.2
-- JCEF Maven 152.0.6
+- Windows 10/11 x64 client (JCEF native runtime target)
 
-## Build on Windows 10/11
+## Features in the current implementation
 
-Install Java 25 and Gradle 9.8.2, then run `gradle build`. The JAR is generated in `build/libs/`. GitHub Actions builds it on Windows and uploads the artifact.
+- Craftable Web Display block with horizontal facing.
+- One URL and one local Chromium browser session per display block.
+- Per-block browser frames uploaded to independent Minecraft dynamic textures.
+- Live web page texture drawn on each display's facing side.
+- Right-clicking the block opens an interactive 16:9 browser screen.
+- Mouse movement, left/right/middle click, drag, wheel, keyboard and text input forwarding.
+- Back, Reload, Stop, Load and Clear controls.
+- HTTP/HTTPS-only URL validation on both client and server.
+- URL and owner persisted in block entity data and synchronized to tracking clients.
+- Server-side URL change validation, 8-block interaction distance, owner protection and operator override.
+- Browser session cap (4 per client) and idle-session cleanup.
+- Client shutdown releases GPU textures and JCEF browser instances.
+
+## Multiplayer behavior
+
+The server stores the canonical URL and synchronizes the block entity state. Each client independently opens that URL in its own local Chromium runtime and renders its own copy of the page. This mod does not stream a player's browser window or cookies to other players, and page scroll/login state is not synchronized between clients.
+
+The first player to successfully configure an unowned display becomes its owner. The owner and server operators (permission level 2) can change or clear the URL. Players must be within 8 blocks to submit URL changes.
+
+## Known limitations
+
+- The in-world block face is a display surface; interactive input is performed in the right-click browser screen, not by directly raycasting on the 3D face.
+- A maximum of four active Chromium instances are allowed per client to limit memory and GPU use.
+- JCEF downloads/extracts its Windows native runtime on first use. The first browser startup requires internet access and may take longer than subsequent launches.
+- A successful CI build validates compilation and artifact creation only. The mod still needs real Minecraft client and dedicated-server testing.
+- Native JCEF runtime is currently targeted at Windows 10/11 x64. Other operating systems can load the mod but cannot start the embedded browser.
+
+## Build
+
+Install Java 25 and Gradle 9.8.2, then run:
+
+```powershell
+gradle build
+```
+
+The mod JAR is generated in `build/libs/`. GitHub Actions builds the project on Windows and publishes a `WebDisplay-26.3-Fabric` artifact.
 
 ## Install
 
-Install the mod and matching Fabric API on the client. The dedicated server can load the common block and block-entity registration without loading JCEF. Install the mod on both client and server for the intended multiplayer configuration.
+Install the mod and matching Fabric API on both the client and the dedicated server. Players need the client mod because Chromium is rendered locally. The server mod stores and synchronizes each display's URL.
 
 ## Security
 
-- Only HTTP and HTTPS top-level URLs are accepted.
-- No JavaScript-to-native bridge is exposed.
-- Downloads and local-file navigation are not enabled by this mod.
+- Only valid absolute HTTP and HTTPS URLs are accepted.
+- The server validates every URL update, distance and ownership.
+- The browser exposes no JavaScript-to-native bridge.
+- Local file URLs and other non-HTTP(S) top-level schemes are rejected.
+- Browser instances are limited to four per client and are cleaned up when idle.
 - Do not enter credentials into websites you do not trust.
-
-## Roadmap
-
-- [x] Fabric 26.3 project and display block
-- [x] JCEF Chromium runtime bootstrap
-- [x] Off-screen BGRA frame capture
-- [x] Upload frames as a Minecraft dynamic texture
-- [x] Render the browser texture on the display block
-- [x] Interactive in-game browser preview with mouse, wheel and keyboard event forwarding
-- [ ] Direct raycast input on the physical block face
-- [ ] Per-block browser instances
-- [ ] Server-authoritative URL synchronization
-- [ ] Display facing direction and resize options
-- [ ] Permission controls and update throttling
 
 ## License
 

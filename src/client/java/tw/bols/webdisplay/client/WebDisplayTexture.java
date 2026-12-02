@@ -2,6 +2,11 @@ package tw.bols.webdisplay.client;
 
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
@@ -9,93 +14,101 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import tw.bols.webdisplay.browser.BrowserEngine;
 
-/**
- * Owns the GPU texture used by all Web Display blocks on this client.
- *
- * CEF produces BGRA bytes. NativeImage's RGBA storage uses ABGR packed ints
- * on little-endian systems, so each pixel is reordered before upload.
- */
+/** Owns one Minecraft GPU texture for each active display browser session. */
 public final class WebDisplayTexture {
-    public static final Identifier TEXTURE_ID =
-            Identifier.fromNamespaceAndPath("webdisplay", "dynamic/browser");
-
-    private static DynamicTexture texture;
-    private static long lastUploadedFrame = Long.MIN_VALUE;
-    private static long lastUploadNanos;
+    private static final Map<Long, DynamicTexture> TEXTURES = new HashMap<>();
+    private static final Map<Long, Long> UPLOADED_FRAMES = new HashMap<>();
+    private static final Map<Long, Long> LAST_UPLOAD_NANOS = new HashMap<>();
 
     private WebDisplayTexture() {
     }
 
-    public static void initialize() {
-        if (texture != null) {
-            return;
-        }
-
-        texture = new DynamicTexture(
-                "WebDisplay browser frame",
-                BrowserEngine.VIEW_WIDTH,
-                BrowserEngine.VIEW_HEIGHT,
-                true
+    public static Identifier textureId(long displayKey) {
+        return Identifier.fromNamespaceAndPath(
+                "webdisplay",
+                "dynamic/display_" + Long.toUnsignedString(displayKey, 36)
         );
-        Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, texture);
     }
 
-    /**
-     * Must be called from the client tick, outside a render pass.
-     */
     public static void tick() {
-        if (texture == null) {
-            initialize();
+        Minecraft minecraft = Minecraft.getInstance();
+        Set<Long> active = BrowserEngine.activeSessionKeys();
+
+        Iterator<Long> iterator = TEXTURES.keySet().iterator();
+        Set<Long> removed = new HashSet<>();
+        while (iterator.hasNext()) {
+            long key = iterator.next();
+            if (!active.contains(key)) {
+                minecraft.getTextureManager().release(textureId(key));
+                UPLOADED_FRAMES.remove(key);
+                LAST_UPLOAD_NANOS.remove(key);
+                iterator.remove();
+                removed.add(key);
+            }
         }
 
-        BrowserEngine.Frame frame = BrowserEngine.getLatestFrame();
-        if (frame == null || frame.capturedAtNanos() == lastUploadedFrame) {
-            return;
+        for (long key : active) {
+            BrowserEngine.Frame frame = BrowserEngine.getLatestFrame(key);
+            if (frame == null || frame.capturedAtNanos() == UPLOADED_FRAMES.getOrDefault(key, Long.MIN_VALUE)) {
+                continue;
+            }
+
+            long now = System.nanoTime();
+            if (now - LAST_UPLOAD_NANOS.getOrDefault(key, 0L) < 100_000_000L) {
+                continue;
+            }
+
+            DynamicTexture texture = TEXTURES.get(key);
+            if (texture == null) {
+                texture = new DynamicTexture(
+                        "WebDisplay browser frame " + Long.toUnsignedString(key),
+                        BrowserEngine.VIEW_WIDTH,
+                        BrowserEngine.VIEW_HEIGHT,
+                        true
+                );
+                TEXTURES.put(key, texture);
+                minecraft.getTextureManager().register(textureId(key), texture);
+            }
+
+            byte[] bgra = frame.bgra();
+            int pixelCount = BrowserEngine.VIEW_WIDTH * BrowserEngine.VIEW_HEIGHT;
+            if (frame.width() != BrowserEngine.VIEW_WIDTH
+                    || frame.height() != BrowserEngine.VIEW_HEIGHT
+                    || bgra.length < pixelCount * 4) {
+                continue;
+            }
+
+            NativeImage image = texture.getPixels();
+            IntBuffer destination = image.getPixelBytes()
+                    .order(ByteOrder.nativeOrder())
+                    .asIntBuffer();
+
+            for (int i = 0, source = 0; i < pixelCount; i++, source += 4) {
+                int blue = bgra[source] & 0xFF;
+                int green = bgra[source + 1] & 0xFF;
+                int red = bgra[source + 2] & 0xFF;
+                int alpha = bgra[source + 3] & 0xFF;
+                destination.put(i, (alpha << 24) | (blue << 16) | (green << 8) | red);
+            }
+
+            texture.upload();
+            UPLOADED_FRAMES.put(key, frame.capturedAtNanos());
+            LAST_UPLOAD_NANOS.put(key, now);
         }
-
-        long now = System.nanoTime();
-        // Cap texture uploads at 20 FPS to avoid spending the whole client tick
-        // converting a full HD browser frame.
-        if (now - lastUploadNanos < 50_000_000L) {
-            return;
-        }
-
-        byte[] bgra = frame.bgra();
-        int pixelCount = BrowserEngine.VIEW_WIDTH * BrowserEngine.VIEW_HEIGHT;
-        if (bgra.length < pixelCount * 4) {
-            return;
-        }
-
-        NativeImage image = texture.getPixels();
-        IntBuffer destination = image.getPixelBytes()
-                .order(ByteOrder.nativeOrder())
-                .asIntBuffer();
-
-        for (int i = 0, source = 0; i < pixelCount; i++, source += 4) {
-            int blue = bgra[source] & 0xFF;
-            int green = bgra[source + 1] & 0xFF;
-            int red = bgra[source + 2] & 0xFF;
-            int alpha = bgra[source + 3] & 0xFF;
-
-            // Native RGBA byte order represented as an ABGR int.
-            destination.put(i, (alpha << 24) | (blue << 16) | (green << 8) | red);
-        }
-
-        texture.upload();
-        lastUploadedFrame = frame.capturedAtNanos();
-        lastUploadNanos = now;
     }
 
-    public static boolean isReady() {
-        return texture != null && lastUploadedFrame != Long.MIN_VALUE;
+    public static boolean isReady(long displayKey) {
+        return TEXTURES.containsKey(displayKey)
+                && UPLOADED_FRAMES.getOrDefault(displayKey, Long.MIN_VALUE) != Long.MIN_VALUE;
     }
 
     public static void shutdown() {
-        if (texture != null) {
-            Minecraft.getInstance().getTextureManager().release(TEXTURE_ID);
-            texture = null;
+        Minecraft minecraft = Minecraft.getInstance();
+        for (long key : TEXTURES.keySet()) {
+            minecraft.getTextureManager().release(textureId(key));
         }
-        lastUploadedFrame = Long.MIN_VALUE;
-        lastUploadNanos = 0L;
+        TEXTURES.clear();
+        UPLOADED_FRAMES.clear();
+        LAST_UPLOAD_NANOS.clear();
     }
 }
