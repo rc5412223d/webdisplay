@@ -8,7 +8,9 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +26,9 @@ import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefPaintEvent;
+import org.cef.handler.CefContextMenuHandlerAdapter;
+import org.cef.handler.CefLifeSpanHandlerAdapter;
+import org.cef.handler.CefRequestHandlerAdapter;
 import tw.bols.webdisplay.WebDisplayMod;
 import tw.bols.webdisplay.WebDisplayUrlPolicy;
 
@@ -51,6 +56,13 @@ public final class BrowserEngine {
     private BrowserEngine() {
     }
 
+    public static long displayKey(String dimensionId, long blockPos) {
+        UUID id = UUID.nameUUIDFromBytes(
+                (dimensionId + ":" + blockPos).getBytes(StandardCharsets.UTF_8)
+        );
+        return id.getMostSignificantBits() ^ Long.rotateLeft(id.getLeastSignificantBits(), 17);
+    }
+
     public static CompletableFuture<Void> open(long displayKey, String url) {
         if (!WebDisplayUrlPolicy.isAllowed(url)) {
             return CompletableFuture.failedFuture(
@@ -58,13 +70,23 @@ public final class BrowserEngine {
             );
         }
 
-        BrowserSession session;
+        BrowserSession target;
         synchronized (BrowserEngine.class) {
-            session = SESSIONS.get(displayKey);
-            if (session == null) {
+            target = SESSIONS.get(displayKey);
+
+            // A failed native startup can be retried by reopening this display.
+            if (target != null && "failed".equals(target.state)) {
+                SESSIONS.remove(displayKey, target);
+                BrowserSession failed = target;
+                CEF_EXECUTOR.execute(() -> disposeBrowser(failed));
+                target = null;
+            }
+
+            if (target == null) {
                 if (SESSIONS.size() >= MAX_BROWSER_SESSIONS) {
+                    long now = System.nanoTime();
                     BrowserSession oldest = SESSIONS.values().stream()
-                            .filter(candidate -> candidate.lastSeenNanos < System.nanoTime() - 2_000_000_000L)
+                            .filter(candidate -> candidate.lastSeenNanos < now - 2_000_000_000L)
                             .min((a, b) -> Long.compare(a.lastSeenNanos, b.lastSeenNanos))
                             .orElse(null);
                     if (oldest == null) {
@@ -72,41 +94,44 @@ public final class BrowserEngine {
                                 new IllegalStateException("Browser limit reached (max " + MAX_BROWSER_SESSIONS + ").")
                         );
                     }
-                    close(oldest.displayKey);
+                    SESSIONS.remove(oldest.displayKey, oldest);
+                    CEF_EXECUTOR.execute(() -> disposeBrowser(oldest));
                 }
 
-                session = new BrowserSession(displayKey);
-                SESSIONS.put(displayKey, session);
+                target = new BrowserSession(displayKey);
+                SESSIONS.put(displayKey, target);
             }
         }
 
-        BrowserSession target = session;
         target.lastSeenNanos = System.nanoTime();
-        target.requestedUrl = url;
 
         if (target.browser != null) {
-            if (!url.equals(target.currentUrl) && !url.equals(target.queuedUrl)) {
+            // Compare against the block's configured URL, not the current page URL.
+            // Otherwise every render frame would undo links clicked inside Chromium.
+            if (!url.equals(target.requestedUrl) && !url.equals(target.queuedUrl)) {
+                target.requestedUrl = url;
                 target.queuedUrl = url;
-                CEF_EXECUTOR.execute(() -> navigate(target, url));
+                BrowserSession active = target;
+                CEF_EXECUTOR.execute(() -> navigate(active, url));
             }
             return target.startup;
         }
 
-        if ("failed".equals(target.state) && url.equals(target.requestedUrl)) {
-            return target.startup;
-        }
-
+        target.requestedUrl = url;
         if (target.initializationScheduled.compareAndSet(false, true)) {
             target.state = "starting";
             target.uiMessage = "Starting Chromium...";
+            BrowserSession active = target;
             target.startup = ensureRuntime()
-                    .thenRunAsync(() -> createBrowser(target), CEF_EXECUTOR)
+                    .thenRunAsync(() -> createBrowser(active), CEF_EXECUTOR)
                     .whenComplete((ignored, error) -> {
                         if (error != null) {
-                            target.state = "failed";
-                            target.uiMessage = "Chromium startup failed: " + rootMessage(error);
-                            target.initializationScheduled.set(false);
-                            WebDisplayMod.LOGGER.error("Could not start browser for display {}.", displayKey, error);
+                            active.state = "failed";
+                            active.uiMessage = "Chromium startup failed: " + rootMessage(error);
+                            active.initializationScheduled.set(false);
+                            WebDisplayMod.LOGGER.error(
+                                    "Could not start browser for display {}.", displayKey, error
+                            );
                         }
                     });
         }
@@ -146,6 +171,48 @@ public final class BrowserEngine {
 
                 cefApp = builder.build();
                 cefClient = cefApp.createClient();
+                cefClient.addRequestHandler(new CefRequestHandlerAdapter() {
+                    @Override
+                    public boolean onBeforeBrowse(
+                            CefBrowser browser,
+                            org.cef.browser.CefFrame frame,
+                            org.cef.network.CefRequest request,
+                            boolean userGesture,
+                            boolean isRedirect
+                    ) {
+                        if (frame != null && frame.isMain()
+                                && !WebDisplayUrlPolicy.isAllowed(request.getURL())) {
+                            WebDisplayMod.LOGGER.warn(
+                                    "Blocked non-HTTP(S) top-level navigation: {}", request.getURL()
+                            );
+                            return true;
+                        }
+                        return false;
+                    }
+                });
+                cefClient.addLifeSpanHandler(new CefLifeSpanHandlerAdapter() {
+                    @Override
+                    public boolean onBeforePopup(
+                            CefBrowser browser,
+                            org.cef.browser.CefFrame frame,
+                            String targetUrl,
+                            String targetFrameName
+                    ) {
+                        WebDisplayMod.LOGGER.info("Blocked popup navigation from WebDisplay: {}", targetUrl);
+                        return true;
+                    }
+                });
+                cefClient.addContextMenuHandler(new CefContextMenuHandlerAdapter() {
+                    @Override
+                    public void onBeforeContextMenu(
+                            CefBrowser browser,
+                            org.cef.browser.CefFrame frame,
+                            org.cef.callback.CefContextMenuParams params,
+                            org.cef.callback.CefMenuModel model
+                    ) {
+                        model.clear();
+                    }
+                });
                 WebDisplayMod.LOGGER.info("WebDisplay Chromium runtime initialized.");
             } catch (Throwable error) {
                 throw new IllegalStateException("Could not initialize JCEF. Check the native runtime download and Windows security settings.", error);
@@ -488,6 +555,16 @@ public final class BrowserEngine {
         };
     }
 
+    public static synchronized void closeAll() {
+        var closingSessions = java.util.List.copyOf(SESSIONS.values());
+        SESSIONS.clear();
+        CEF_EXECUTOR.execute(() -> {
+            for (BrowserSession session : closingSessions) {
+                disposeBrowser(session);
+            }
+        });
+    }
+
     public static synchronized void close(long displayKey) {
         BrowserSession removed = SESSIONS.remove(displayKey);
         if (removed == null) {
@@ -567,13 +644,8 @@ public final class BrowserEngine {
     }
 
     public record Frame(int width, int height, byte[] bgra, long capturedAtNanos) {
-        public Frame {
-            bgra = bgra.clone();
-        }
+        // The captured byte array is newly allocated and then treated as immutable.
+        // Returning it directly avoids copying 3.5 MB for every texture upload.
 
-        @Override
-        public byte[] bgra() {
-            return bgra.clone();
-        }
     }
 }

@@ -3,7 +3,6 @@ package tw.bols.webdisplay.client;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +34,6 @@ public final class WebDisplayTexture {
         Set<Long> active = BrowserEngine.activeSessionKeys();
 
         Iterator<Long> iterator = TEXTURES.keySet().iterator();
-        Set<Long> removed = new HashSet<>();
         while (iterator.hasNext()) {
             long key = iterator.next();
             if (!active.contains(key)) {
@@ -43,7 +41,6 @@ public final class WebDisplayTexture {
                 UPLOADED_FRAMES.remove(key);
                 LAST_UPLOAD_NANOS.remove(key);
                 iterator.remove();
-                removed.add(key);
             }
         }
 

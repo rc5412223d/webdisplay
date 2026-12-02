@@ -1,7 +1,5 @@
 package tw.bols.webdisplay.client;
 
-import java.util.concurrent.CompletionException;
-
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,7 +12,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import tw.bols.webdisplay.WebDisplayMod;
 import tw.bols.webdisplay.WebDisplayUrlPolicy;
 import tw.bols.webdisplay.browser.BrowserEngine;
 import tw.bols.webdisplay.network.SetDisplayUrlPayload;
@@ -31,10 +28,10 @@ public final class WebDisplayScreen extends Screen {
     private String statusMessage = " ";
     private String configuredUrl;
 
-    public WebDisplayScreen(BlockPos displayPos, String initialUrl) {
+    public WebDisplayScreen(BlockPos displayPos, String dimensionId, String initialUrl) {
         super(Component.translatable("gui.webdisplay.title"));
         this.displayPos = displayPos.immutable();
-        this.displayKey = displayPos.asLong();
+        this.displayKey = BrowserEngine.displayKey(dimensionId, displayPos.asLong());
         this.configuredUrl = initialUrl == null ? "" : initialUrl;
     }
 
@@ -78,7 +75,9 @@ public final class WebDisplayScreen extends Screen {
         if (!configuredUrl.isBlank()) {
             BrowserEngine.open(displayKey, configuredUrl).whenComplete((ignored, error) -> {
                 if (error != null) {
-                    BrowserEngine.setUiMessage(displayKey, "Browser error: " + rootMessage(error));
+                    Minecraft.getInstance().execute(() ->
+                            statusMessage = "Browser error: " + rootMessage(error)
+                    );
                 }
             });
         }

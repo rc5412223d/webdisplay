@@ -3,6 +3,7 @@ package tw.bols.webdisplay.client;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.Minecraft;
@@ -48,9 +49,20 @@ public final class WebDisplayClient implements ClientModInitializer {
                     long key = payload.pos().asLong();
                     if (payload.accepted()) {
                         if (payload.url().isBlank()) {
-                            BrowserEngine.close(key);
+                            BrowserEngine.close(
+                                    BrowserEngine.displayKey(
+                                            Minecraft.getInstance().level.dimension().location().toString(),
+                                            payload.pos().asLong()
+                                    )
+                            );
                         } else {
-                            BrowserEngine.open(key, payload.url());
+                            BrowserEngine.open(
+                                    BrowserEngine.displayKey(
+                                            Minecraft.getInstance().level.dimension().location().toString(),
+                                            payload.pos().asLong()
+                                    ),
+                                    payload.url()
+                            );
                         }
                     }
 
@@ -59,6 +71,8 @@ public final class WebDisplayClient implements ClientModInitializer {
                     );
                 })
         );
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> BrowserEngine.closeAll());
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             WebDisplayTexture.shutdown();
@@ -74,7 +88,11 @@ public final class WebDisplayClient implements ClientModInitializer {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
-                WebDisplayScreen screen = new WebDisplayScreen(hitResult.getBlockPos(), display.getUrl());
+                WebDisplayScreen screen = new WebDisplayScreen(
+                        hitResult.getBlockPos(),
+                        level.dimension().location().toString(),
+                        display.getUrl()
+                );
                 setActiveScreen(screen);
                 Minecraft.getInstance().gui.setScreen(screen);
                 return InteractionResult.SUCCESS;

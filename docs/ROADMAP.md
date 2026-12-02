@@ -1,4 +1,4 @@
-# WebDisplay roadmap
+# WebDisplay development roadmap
 
 ## 0.1 — Foundation
 - [x] Fabric 26.3 project and placeable block
@@ -14,9 +14,11 @@
 - [x] URL screen with Back / Reload / Stop / Load / Clear
 - [x] Mouse, click, drag, wheel, keyboard and typed-character forwarding
 - [x] URL and owner persistence in block entity data
-- [x] Facing direction (north/east/south/west)
+- [x] Facing direction north/east/south/west
 - [x] Independent browser session and texture per display
-- [x] Browser count limit and idle cleanup
+- [x] Browser count limit, idle cleanup and disconnect cleanup
+- [x] Retry failed browser startup and prevent duplicate URL reload loops
+- [x] Block popups and non-HTTP(S) main-frame navigation
 
 ## 0.4 — Multiplayer
 - [x] Serverbound URL update payload
@@ -25,9 +27,9 @@
 - [x] Block entity URL synchronization to tracking clients
 - [x] Client-local Chromium rendering from synchronized URLs
 
-## Remaining validation
-- [ ] Test first-run JCEF native download on Windows 10/11 x64
+## Remaining runtime verification
+- [ ] First-run JCEF native download on Windows 10/11 x64
 - [ ] Test singleplayer and dedicated-server URL synchronization
-- [ ] Test facing direction and display texture alignment in game
-- [ ] Test browser memory usage with multiple displays
-- [ ] Test websites with complex JavaScript, video and file downloads
+- [ ] Test block facing, textures and GUI input in game
+- [ ] Test memory/performance with multiple displays
+- [ ] Verify compatibility with websites using video, auth, forms and dynamic content

@@ -43,7 +43,10 @@ public final class WebDisplayRenderer
                 blockEntity, state, partialTicks, cameraPosition, breakProgress
         );
 
-        state.displayKey = blockEntity.getBlockPos().asLong();
+        state.displayKey = BrowserEngine.displayKey(
+                blockEntity.getLevel().dimension().location().toString(),
+                blockEntity.getBlockPos().asLong()
+        );
         state.facing = blockEntity.getBlockState().getValue(WebDisplayBlock.FACING);
 
         String url = blockEntity.getUrl();
