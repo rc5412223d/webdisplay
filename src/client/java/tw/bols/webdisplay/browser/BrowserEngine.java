@@ -234,10 +234,11 @@ public final class BrowserEngine {
     }
 
     public static void sendMouseButton(int button, boolean pressed, int x, int y, int modifiers) {
+        // Minecraft 26.3 reports SDL mouse buttons: LEFT=1, MIDDLE=2, RIGHT=3.
         int awtButton = switch (button) {
-            case 0 -> MouseEvent.BUTTON1;
-            case 1 -> MouseEvent.BUTTON3;
+            case 1 -> MouseEvent.BUTTON1;
             case 2 -> MouseEvent.BUTTON2;
+            case 3 -> MouseEvent.BUTTON3;
             default -> MouseEvent.NOBUTTON;
         };
         if (awtButton == MouseEvent.NOBUTTON) {
@@ -296,19 +297,23 @@ public final class BrowserEngine {
         )));
     }
 
-    public static void sendCharTyped(char character, int modifiers) {
-        if (Character.isISOControl(character)) {
+    public static void sendCodepoint(int codepoint, int modifiers) {
+        if (!Character.isValidCodePoint(codepoint) || Character.isISOControl(codepoint)) {
             return;
         }
 
-        dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
-                component,
-                KeyEvent.KEY_TYPED,
-                System.currentTimeMillis(),
-                toAwtModifiers(modifiers),
-                KeyEvent.VK_UNDEFINED,
-                character
-        )));
+        // AWT represents KEY_TYPED input as UTF-16 chars. Dispatch both halves
+        // for supplementary Unicode characters so Chromium receives the pair.
+        for (char character : Character.toChars(codepoint)) {
+            dispatchToBrowser(component -> component.dispatchEvent(new KeyEvent(
+                    component,
+                    KeyEvent.KEY_TYPED,
+                    System.currentTimeMillis(),
+                    toAwtModifiers(modifiers),
+                    KeyEvent.VK_UNDEFINED,
+                    character
+            )));
+        }
     }
 
     private static void dispatchToBrowser(Consumer<Component> event) {

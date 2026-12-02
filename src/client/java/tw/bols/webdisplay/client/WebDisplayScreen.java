@@ -6,6 +6,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import tw.bols.webdisplay.WebDisplayMod;
@@ -184,7 +187,10 @@ public final class WebDisplayScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+
         if (isInsideBrowser(mouseX, mouseY)) {
             browserFocus = true;
             mousePressedInBrowser = true;
@@ -192,24 +198,32 @@ public final class WebDisplayScreen extends Screen {
                 addressField.setFocused(false);
             }
             BrowserEngine.requestInputFocus();
-            BrowserEngine.sendMouseButton(button, true, browserX(mouseX), browserY(mouseY), 0);
+            BrowserEngine.sendMouseButton(
+                    event.button(), true,
+                    browserX(mouseX), browserY(mouseY),
+                    event.modifiers()
+            );
             return true;
         }
 
         browserFocus = false;
         BrowserEngine.releaseInputFocus();
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         if (mousePressedInBrowser) {
-            BrowserEngine.sendMouseButton(button, false, browserX(mouseX), browserY(mouseY), 0);
+            BrowserEngine.sendMouseButton(
+                    event.button(), false,
+                    browserX(event.x()), browserY(event.y()),
+                    event.modifiers()
+            );
             mousePressedInBrowser = false;
             return true;
         }
 
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
@@ -221,19 +235,16 @@ public final class WebDisplayScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(
-            double mouseX,
-            double mouseY,
-            int button,
-            double dragX,
-            double dragY
-    ) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (mousePressedInBrowser) {
-            BrowserEngine.sendMouseMove(browserX(mouseX), browserY(mouseY), true, 0);
+            BrowserEngine.sendMouseMove(
+                    browserX(event.x()), browserY(event.y()), true,
+                    event.modifiers()
+            );
             return true;
         }
 
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
@@ -254,48 +265,48 @@ public final class WebDisplayScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 41) {
+    public boolean keyPressed(KeyEvent event) {
+        if (event.isEscape()) {
             browserFocus = false;
             mousePressedInBrowser = false;
             BrowserEngine.releaseInputFocus();
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         if (addressField != null && addressField.isFocused()) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         if (browserFocus) {
-            BrowserEngine.sendKeyPressed(keyCode, modifiers);
+            BrowserEngine.sendKeyPressed(event.key(), event.modifiers());
             return true;
         }
 
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+    public boolean keyReleased(KeyEvent event) {
         if (browserFocus && (addressField == null || !addressField.isFocused())) {
-            BrowserEngine.sendKeyReleased(keyCode, modifiers);
+            BrowserEngine.sendKeyReleased(event.key(), event.modifiers());
             return true;
         }
 
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return super.keyReleased(event);
     }
 
     @Override
-    public boolean charTyped(char character, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
         if (addressField != null && addressField.isFocused()) {
-            return super.charTyped(character, modifiers);
+            return super.charTyped(event);
         }
 
         if (browserFocus) {
-            BrowserEngine.sendCharTyped(character, modifiers);
+            BrowserEngine.sendCodepoint(event.codepoint(), 0);
             return true;
         }
 
-        return super.charTyped(character, modifiers);
+        return super.charTyped(event);
     }
 
     @Override
