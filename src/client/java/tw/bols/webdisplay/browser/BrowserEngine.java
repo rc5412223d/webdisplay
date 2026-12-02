@@ -416,10 +416,11 @@ public final class BrowserEngine {
     }
 
     public static void sendMouseMove(long key, int x, int y, boolean dragging, int modifiers) {
-        int awtModifiers = toAwtModifiers(modifiers);
+        int modifierFlags = toAwtModifiers(modifiers);
         if (dragging) {
-            awtModifiers |= InputEvent.BUTTON1_DOWN_MASK;
+            modifierFlags |= InputEvent.BUTTON1_DOWN_MASK;
         }
+        final int awtModifiers = modifierFlags;
         dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
                 component, dragging ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED,
                 System.currentTimeMillis(), awtModifiers, x, y, 0, false
@@ -438,15 +439,16 @@ public final class BrowserEngine {
             return;
         }
 
-        int awtModifiers = toAwtModifiers(modifiers);
+        int modifierFlags = toAwtModifiers(modifiers);
         if (pressed) {
-            awtModifiers |= switch (awtButton) {
+            modifierFlags |= switch (awtButton) {
                 case MouseEvent.BUTTON1 -> InputEvent.BUTTON1_DOWN_MASK;
                 case MouseEvent.BUTTON2 -> InputEvent.BUTTON2_DOWN_MASK;
                 case MouseEvent.BUTTON3 -> InputEvent.BUTTON3_DOWN_MASK;
                 default -> 0;
             };
         }
+        final int awtModifiers = modifierFlags;
         dispatchToBrowser(key, component -> component.dispatchEvent(new MouseEvent(
                 component,
                 pressed ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED,
