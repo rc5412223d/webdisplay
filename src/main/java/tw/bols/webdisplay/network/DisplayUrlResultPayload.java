@@ -1,5 +1,7 @@
 package tw.bols.webdisplay.network;
 
+import java.nio.charset.StandardCharsets;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -24,7 +26,8 @@ public record DisplayUrlResultPayload(BlockPos pos, boolean accepted, String mes
 
     public DisplayUrlResultPayload {
         if (pos == null || message == null || url == null
-                || message.length() > 256 || url.length() > 2048) {
+                || message.getBytes(StandardCharsets.UTF_8).length > 256
+                || url.getBytes(StandardCharsets.UTF_8).length > 2048) {
             throw new IllegalArgumentException("Invalid WebDisplay result payload.");
         }
     }
