@@ -5,18 +5,28 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import org.lwjgl.glfw.GLFW;
 import tw.bols.webdisplay.ModBlockEntities;
 import tw.bols.webdisplay.ModBlocks;
+import tw.bols.webdisplay.WebDisplayBlock;
 import tw.bols.webdisplay.WebDisplayBlockEntity;
 import tw.bols.webdisplay.browser.BrowserEngine;
 import tw.bols.webdisplay.network.DisplayUrlResultPayload;
 
 public final class WebDisplayClient implements ClientModInitializer {
     private static volatile WebDisplayScreen activeScreen;
+    private static boolean leftMouseWasDown;
+    private static long directClickDisplayKey;
+    private static int directClickX;
+    private static int directClickY;
 
     public static void setActiveScreen(WebDisplayScreen screen) {
         activeScreen = screen;
@@ -29,7 +39,7 @@ public final class WebDisplayClient implements ClientModInitializer {
     }
 
     public static void handleServerResult(
-            net.minecraft.core.BlockPos pos,
+            BlockPos pos,
             boolean accepted,
             String message,
             String url
@@ -46,44 +56,51 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(DisplayUrlResultPayload.TYPE, (payload, context) ->
                 Minecraft.getInstance().execute(() -> {
-                    long key = payload.pos().asLong();
-                    if (payload.accepted()) {
+                    if (Minecraft.getInstance().level != null && payload.accepted()) {
+                        long key = BrowserEngine.displayKey(
+                                Minecraft.getInstance().level.dimension().toString(),
+                                payload.pos().asLong()
+                        );
                         if (payload.url().isBlank()) {
-                            BrowserEngine.close(
-                                    BrowserEngine.displayKey(
-                                            Minecraft.getInstance().level.dimension().toString(),
-                                            payload.pos().asLong()
-                                    )
-                            );
+                            BrowserEngine.close(key);
                         } else {
-                            BrowserEngine.open(
-                                    BrowserEngine.displayKey(
-                                            Minecraft.getInstance().level.dimension().toString(),
-                                            payload.pos().asLong()
-                                    ),
-                                    payload.url()
-                            );
+                            BrowserEngine.open(key, payload.url());
                         }
                     }
-
-                    handleServerResult(
-                            payload.pos(), payload.accepted(), payload.message(), payload.url()
-                    );
+                    handleServerResult(payload.pos(), payload.accepted(), payload.message(), payload.url());
                 })
         );
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> BrowserEngine.closeAll());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            releaseDirectClick();
+            BrowserEngine.closeAll();
+        });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            releaseDirectClick();
             WebDisplayTexture.shutdown();
             BrowserEngine.shutdown();
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            tickDirectSurfaceInput(client);
             WebDisplayTexture.tick();
             BrowserEngine.pruneIdleSessions();
         });
 
+        // A left-click on the rendered front face is browser input, not block mining.
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
+            if (level.isClientSide()
+                    && level.getBlockState(pos).is(ModBlocks.WEB_DISPLAY)
+                    && level.getBlockState(pos).getValue(WebDisplayBlock.FACING) == direction
+                    && level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display
+                    && !display.getUrl().isBlank()) {
+                return InteractionResult.SUCCESS;
+            }
+            return InteractionResult.PASS;
+        });
+
+        // Right-click remains the configuration/navigation toolbar.
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
@@ -99,5 +116,98 @@ public final class WebDisplayClient implements ClientModInitializer {
             }
             return InteractionResult.PASS;
         });
+    }
+
+    private static void tickDirectSurfaceInput(Minecraft client) {
+        if (client.level == null || client.player == null || client.screen != null) {
+            if (leftMouseWasDown) {
+                releaseDirectClick();
+            }
+            leftMouseWasDown = false;
+            return;
+        }
+
+        long window = client.getWindow().getWindow();
+        boolean mouseDown = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT)
+                == GLFW.GLFW_PRESS;
+
+        SurfacePoint point = surfacePoint(client);
+        if (point != null) {
+            BrowserEngine.touch(point.displayKey());
+            BrowserEngine.sendMouseMove(point.displayKey(), point.x(), point.y(), mouseDown, 0);
+        }
+
+        if (mouseDown && !leftMouseWasDown && point != null) {
+            directClickDisplayKey = point.displayKey();
+            directClickX = point.x();
+            directClickY = point.y();
+            BrowserEngine.requestInputFocus(directClickDisplayKey);
+            BrowserEngine.sendMouseButton(
+                    directClickDisplayKey, 0, true, directClickX, directClickY, 0
+            );
+        } else if (mouseDown && leftMouseWasDown && point != null
+                && point.displayKey() == directClickDisplayKey) {
+            directClickX = point.x();
+            directClickY = point.y();
+        } else if (!mouseDown && leftMouseWasDown) {
+            releaseDirectClick();
+        }
+
+        leftMouseWasDown = mouseDown;
+    }
+
+    private static SurfacePoint surfacePoint(Minecraft client) {
+        if (!(client.hitResult instanceof BlockHitResult hit)
+                || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            return null;
+        }
+
+        BlockPos pos = hit.getBlockPos();
+        if (!client.level.getBlockState(pos).is(ModBlocks.WEB_DISPLAY)
+                || !(client.level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display)
+                || display.getUrl().isBlank()) {
+            return null;
+        }
+
+        Direction facing = client.level.getBlockState(pos).getValue(WebDisplayBlock.FACING);
+        if (hit.getDirection() != facing) {
+            return null;
+        }
+
+        double localX = hit.getLocation().x - pos.getX();
+        double localY = hit.getLocation().y - pos.getY();
+        double localZ = hit.getLocation().z - pos.getZ();
+        double horizontal = switch (facing) {
+            case SOUTH -> 1.0D - localX;
+            case EAST -> localZ;
+            case WEST -> 1.0D - localZ;
+            default -> localX;
+        };
+
+        // Match the inset rectangle used by WebDisplayRenderer (1/16 block margin).
+        double u = (horizontal - 0.0625D) / 0.875D;
+        double v = (0.9375D - localY) / 0.875D;
+        if (u < 0.0D || u > 1.0D || v < 0.0D || v > 1.0D) {
+            return null;
+        }
+
+        long key = BrowserEngine.displayKey(
+                client.level.dimension().toString(), pos.asLong()
+        );
+        int x = (int) Math.round(u * (BrowserEngine.VIEW_WIDTH - 1));
+        int y = (int) Math.round(v * (BrowserEngine.VIEW_HEIGHT - 1));
+        return new SurfacePoint(key, x, y);
+    }
+
+    private static void releaseDirectClick() {
+        if (directClickDisplayKey != 0L) {
+            BrowserEngine.sendMouseButton(
+                    directClickDisplayKey, 0, false, directClickX, directClickY, 0
+            );
+            directClickDisplayKey = 0L;
+        }
+    }
+
+    private record SurfacePoint(long displayKey, int x, int y) {
     }
 }
