@@ -37,6 +37,8 @@ public final class BrowserEngine {
     private static volatile CefClient cefClient;
     private static volatile CefBrowser browser;
     private static volatile String state = "not_started";
+    private static volatile String currentUrl = "";
+    private static volatile String uiMessage = "Enter a web address and press Load.";
     private static volatile CompletableFuture<Void> startup;
 
     private BrowserEngine() {
@@ -52,6 +54,8 @@ public final class BrowserEngine {
         if (startup == null) {
             state = "starting";
             startup = CompletableFuture.runAsync(() -> startAndLoad(url), CEF_STARTER);
+            currentUrl = url;
+            uiMessage = "Starting Chromium...";
         } else {
             startup = startup.thenRunAsync(() -> {
                 CefBrowser current = browser;
@@ -59,7 +63,9 @@ public final class BrowserEngine {
                     throw new IllegalStateException("Chromium browser is not ready.");
                 }
                 current.loadURL(url);
+                currentUrl = url;
                 state = "loading";
+                uiMessage = "Loading " + url;
             }, CEF_STARTER);
         }
 
@@ -97,7 +103,9 @@ public final class BrowserEngine {
             browser.getUIComponent().setSize(VIEW_WIDTH, VIEW_HEIGHT);
             browser.setWindowlessFrameRate(30);
             browser.loadURL(url);
+            currentUrl = url;
             state = "loading";
+            uiMessage = "Chromium started. Waiting for page paint...";
             WebDisplayMod.LOGGER.info("Chromium browser initialized for WebDisplay.");
         } catch (Throwable error) {
             state = "failed";
@@ -128,6 +136,56 @@ public final class BrowserEngine {
 
         FRAME.set(new Frame(width, height, bgra, System.nanoTime()));
         state = "rendering";
+        uiMessage = "Page frame received.";
+    }
+
+    public static String getCurrentUrl() {
+        return currentUrl;
+    }
+
+    public static String getUiMessage() {
+        return uiMessage;
+    }
+
+    public static void setUiMessage(String message) {
+        uiMessage = message == null ? "" : message;
+    }
+
+    public static void goBack() {
+        CEF_STARTER.execute(() -> {
+            CefBrowser current = browser;
+            if (current != null && current.canGoBack()) {
+                current.goBack();
+                state = "loading";
+                uiMessage = "Navigating back...";
+            } else {
+                uiMessage = "No previous page in browser history.";
+            }
+        });
+    }
+
+    public static void reload() {
+        CEF_STARTER.execute(() -> {
+            CefBrowser current = browser;
+            if (current != null) {
+                current.reload();
+                state = "loading";
+                uiMessage = "Reloading page...";
+            } else {
+                uiMessage = "Browser has not started yet.";
+            }
+        });
+    }
+
+    public static void stop() {
+        CEF_STARTER.execute(() -> {
+            CefBrowser current = browser;
+            if (current != null) {
+                current.stopLoad();
+                state = "stopped_loading";
+                uiMessage = "Stopped page loading.";
+            }
+        });
     }
 
     public static boolean isAvailable() {
@@ -160,6 +218,8 @@ public final class BrowserEngine {
                 }
                 FRAME.set(null);
                 startup = null;
+                currentUrl = "";
+                uiMessage = "Browser closed.";
                 state = "stopped";
             } catch (Throwable error) {
                 WebDisplayMod.LOGGER.warn("Error while shutting down Chromium.", error);

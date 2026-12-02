@@ -6,6 +6,8 @@ Minecraft 26.3 Fabric mod — a placeable in-world browser display powered by Ch
 
 - Placeable Web Display block and item.
 - Client URL-entry screen with strict HTTP(S)-only validation.
+- URL field remembers the current browser address while the screen is reopened.
+- Back, Reload and Stop controls run on the JCEF worker thread.
 - JCEF / Chromium runtime initialized in off-screen rendering mode.
 - Browser paint callbacks capture BGRA frames.
 - Captured frames are converted into a Minecraft dynamic texture on the client tick.

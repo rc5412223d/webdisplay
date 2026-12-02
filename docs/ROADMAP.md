@@ -16,6 +16,7 @@
 - [ ] Add native runtime recovery after startup failure
 
 ## 0.3.0 — input and display controls
+- [x] Basic Back / Reload / Stop browser controls
 - [ ] Mouse move, click and wheel forwarding
 - [ ] Keyboard and text input forwarding
 - [ ] Browser back/forward/reload controls
