@@ -30,6 +30,51 @@ jobs:
       - name: Build mod
         run: gradle build
 
+      - name: Verify nested browser runtime libraries
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $jar = Get-ChildItem "build/libs/*.jar" |
+            Where-Object { $_.Name -notlike "*-sources.jar" } |
+            Select-Object -First 1
+          if ($null -eq $jar) {
+            throw "No mod JAR was produced."
+          }
+
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
+          try {
+            $metadataEntry = $archive.GetEntry("fabric.mod.json")
+            if ($null -eq $metadataEntry) {
+              throw "fabric.mod.json is missing from the mod JAR."
+            }
+
+            $reader = [System.IO.StreamReader]::new($metadataEntry.Open())
+            try {
+              $metadata = $reader.ReadToEnd() | ConvertFrom-Json
+            } finally {
+              $reader.Dispose()
+            }
+
+            $nestedJars = @($archive.Entries | Where-Object {
+              $_.FullName -like "META-INF/jars/*.jar"
+            })
+            if ($nestedJars.Count -lt 6 -or @($metadata.jars).Count -lt 6) {
+              throw "Expected six nested JCEF Java libraries; found $($nestedJars.Count)."
+            }
+
+            $nestedNames = @($nestedJars | ForEach-Object { $_.Name })
+            $required = @("jcefmaven", "jcef-api", "commons-compress", "gson", "jogl-all", "gluegen-rt")
+            foreach ($name in $required) {
+              if (-not ($nestedNames | Where-Object { $_ -like "$name-*.jar" })) {
+                throw "Required nested runtime library is missing: $name"
+              }
+            }
+
+            Write-Host "Verified nested runtime libraries: $($nestedNames -join ', ')"
+          } finally {
+            $archive.Dispose()
+          }
+
       - name: Upload JAR
         uses: actions/upload-artifact@v7
         with:
