@@ -1,20 +1,26 @@
 name: Publish WebDisplay Release
 
 on:
-  create:
+  push:
+    branches:
+      - 'release/**'
 
 permissions:
   contents: write
 
+concurrency:
+  group: webdisplay-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   publish:
-    if: github.event.ref_type == 'branch' && startsWith(github.event.ref, 'release/') && github.event.sender.login == github.repository_owner
+    if: startsWith(github.ref, 'refs/heads/release/') && github.actor == github.repository_owner
     runs-on: windows-latest
     steps:
       - name: Checkout release branch
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.ref }}
+          ref: ${{ github.ref }}
 
       - name: Set up Java 25
         uses: actions/setup-java@v5
@@ -98,10 +104,6 @@ jobs:
           name: WebDisplay ${{ steps.release.outputs.tag_name }}（公開測試版）
           target_commitish: ${{ github.sha }}
           files: ${{ steps.jar.outputs.jar_path }}
-          draft: false
-          prerelease: true
-          generate_release_notes: true
-          fail_on_unmatched_files: true
           body: |
             ## WebDisplay ${{ steps.release.outputs.tag_name }}｜公開測試版
 
@@ -111,3 +113,7 @@ jobs:
             - 網址資料會保存並由伺服器同步
 
             **測試提醒：** CI 已確認建置與 JCEF Java 相依套件封裝，但本版本仍需要玩家實際測試 Minecraft 啟動、瀏覽器原生元件、畫面輸入及多人同步。請先在測試世界使用，並備份世界存檔。
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
