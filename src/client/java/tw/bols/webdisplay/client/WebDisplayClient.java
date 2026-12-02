@@ -51,14 +51,14 @@ public final class WebDisplayClient implements ClientModInitializer {
                         if (payload.url().isBlank()) {
                             BrowserEngine.close(
                                     BrowserEngine.displayKey(
-                                            Minecraft.getInstance().level.dimension().location().toString(),
+                                            Minecraft.getInstance().level.dimension().toString(),
                                             payload.pos().asLong()
                                     )
                             );
                         } else {
                             BrowserEngine.open(
                                     BrowserEngine.displayKey(
-                                            Minecraft.getInstance().level.dimension().location().toString(),
+                                            Minecraft.getInstance().level.dimension().toString(),
                                             payload.pos().asLong()
                                     ),
                                     payload.url()
@@ -90,7 +90,7 @@ public final class WebDisplayClient implements ClientModInitializer {
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
                 WebDisplayScreen screen = new WebDisplayScreen(
                         hitResult.getBlockPos(),
-                        level.dimension().location().toString(),
+                        level.dimension().toString(),
                         display.getUrl()
                 );
                 setActiveScreen(screen);
