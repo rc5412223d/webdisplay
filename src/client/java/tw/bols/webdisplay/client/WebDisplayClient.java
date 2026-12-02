@@ -92,6 +92,7 @@ public final class WebDisplayClient implements ClientModInitializer {
             if (level.isClientSide()
                     && level.getBlockState(pos).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockState(pos).getValue(WebDisplayBlock.FACING) == direction
+                    && !player.isShiftKeyDown()
                     && level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display
                     && !display.getUrl().isBlank()) {
                 return InteractionResult.SUCCESS;
