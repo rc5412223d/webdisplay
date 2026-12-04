@@ -2,9 +2,9 @@ package tw.bols.webdisplay.client;
 
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 
 import com.mojang.blaze3d.platform.NativeImage;
@@ -15,9 +15,9 @@ import tw.bols.webdisplay.browser.BrowserEngine;
 
 /** Owns one Minecraft GPU texture for each active display browser session. */
 public final class WebDisplayTexture {
-    private static final Map<Long, DynamicTexture> TEXTURES = new HashMap<>();
-    private static final Map<Long, Long> UPLOADED_FRAMES = new HashMap<>();
-    private static final Map<Long, Long> LAST_UPLOAD_NANOS = new HashMap<>();
+    private static final Map<Long, DynamicTexture> TEXTURES = new ConcurrentHashMap<>();
+    private static final Map<Long, Long> UPLOADED_FRAMES = new ConcurrentHashMap<>();
+    private static final Map<Long, Long> LAST_UPLOAD_NANOS = new ConcurrentHashMap<>();
 
     private WebDisplayTexture() {
     }
@@ -33,14 +33,14 @@ public final class WebDisplayTexture {
         Minecraft minecraft = Minecraft.getInstance();
         Set<Long> active = BrowserEngine.activeSessionKeys();
 
-        Iterator<Long> iterator = TEXTURES.keySet().iterator();
-        while (iterator.hasNext()) {
-            long key = iterator.next();
+        for (long key : Set.copyOf(TEXTURES.keySet())) {
             if (!active.contains(key)) {
-                minecraft.getTextureManager().release(textureId(key));
+                DynamicTexture removed = TEXTURES.remove(key);
+                if (removed != null) {
+                    minecraft.getTextureManager().release(textureId(key));
+                }
                 UPLOADED_FRAMES.remove(key);
                 LAST_UPLOAD_NANOS.remove(key);
-                iterator.remove();
             }
         }
 
