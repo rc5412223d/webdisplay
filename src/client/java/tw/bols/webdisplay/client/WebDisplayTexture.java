@@ -2,7 +2,6 @@ package tw.bols.webdisplay.client;
 
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
