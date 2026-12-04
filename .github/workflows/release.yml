@@ -33,6 +33,19 @@ jobs:
         with:
           gradle-version: '9.8.2'
 
+      - name: Validate JSON resources
+        shell: pwsh
+        run: |
+          $jsonFiles = Get-ChildItem -Path src -Recurse -File -Filter "*.json"
+          foreach ($file in $jsonFiles) {
+            try {
+              Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -ErrorAction Stop | Out-Null
+            } catch {
+              throw "Invalid JSON in $($file.FullName): $($_.Exception.Message)"
+            }
+          }
+          Write-Host "Validated $($jsonFiles.Count) JSON resource files."
+
       - name: Build mod
         run: gradle build
 
@@ -109,8 +122,9 @@ jobs:
 
             - Minecraft 26.3 / Fabric
             - Windows 10/11 x64 客戶端內嵌 JCEF/Chromium
-            - 世界中的螢幕支援直接滑鼠點擊與拖曳
-            - 網址資料會保存並由伺服器同步
+            - 網頁直接渲染於世界中的螢幕方塊正面，右鍵僅開啟設定工具列
+            - 網址資料保存於方塊實體並由伺服器同步
+            - 目前世界內支援滑鼠點擊與拖曳；滾輪與文字輸入仍待實作
 
             **測試提醒：** CI 已確認建置與 JCEF Java 相依套件封裝，但本版本仍需要玩家實際測試 Minecraft 啟動、瀏覽器原生元件、畫面輸入及多人同步。請先在測試世界使用，並備份世界存檔。
           draft: false
