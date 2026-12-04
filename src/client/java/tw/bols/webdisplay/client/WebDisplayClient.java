@@ -121,10 +121,17 @@ public final class WebDisplayClient implements ClientModInitializer {
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
                 activateBrowserRuntime();
+                String configuredUrl = display.getUrl();
+                if (!configuredUrl.isBlank()) {
+                    long displayKey = BrowserEngine.displayKey(
+                            level.dimension().toString(), hitResult.getBlockPos().asLong()
+                    );
+                    BrowserEngine.retryFailed(displayKey, configuredUrl);
+                }
                 WebDisplayScreen screen = new WebDisplayScreen(
                         hitResult.getBlockPos(),
                         level.dimension().toString(),
-                        display.getUrl()
+                        configuredUrl
                 );
                 setActiveScreen(screen);
                 Minecraft.getInstance().gui.setScreen(screen);
