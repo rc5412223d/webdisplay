@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import net.fabricmc.loader.api.FabricLoader;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
 import org.cef.CefApp;
@@ -75,8 +76,13 @@ public final class BrowserEngine {
         synchronized (BrowserEngine.class) {
             target = SESSIONS.get(displayKey);
 
-            // A failed native startup can be retried by reopening this display.
+            // Do not retry a failed startup on every render frame. Keep the
+            // failed session until the URL changes or the player explicitly retries.
             if (target != null && "failed".equals(target.state)) {
+                if (url.equals(target.requestedUrl)) {
+                    return target.startup;
+                }
+
                 SESSIONS.remove(displayKey, target);
                 BrowserSession failed = target;
                 CEF_EXECUTOR.execute(() -> disposeBrowser(failed));
@@ -140,6 +146,28 @@ public final class BrowserEngine {
         return target.startup;
     }
 
+    /**
+     * Retries a failed browser only after an explicit user interaction.
+     * This prevents a broken JCEF installation from being initialized every frame.
+     */
+    public static void retryFailed(long displayKey, String url) {
+        if (!WebDisplayUrlPolicy.isAllowed(url)) {
+            return;
+        }
+
+        BrowserSession failed;
+        synchronized (BrowserEngine.class) {
+            failed = SESSIONS.get(displayKey);
+            if (failed == null || !"failed".equals(failed.state)) {
+                return;
+            }
+            SESSIONS.remove(displayKey, failed);
+            CEF_EXECUTOR.execute(() -> disposeBrowser(failed));
+        }
+
+        open(displayKey, url);
+    }
+
     private static synchronized CompletableFuture<Void> ensureRuntime() {
         if (cefApp != null && cefClient != null) {
             return CompletableFuture.completedFuture(null);
@@ -157,7 +185,7 @@ public final class BrowserEngine {
 
             try {
                 CefAppBuilder builder = new CefAppBuilder();
-                File installDir = new File(System.getProperty("user.dir"), "webdisplay/jcef");
+                File installDir = FabricLoader.getInstance().getGameDir().resolve("webdisplay").resolve("jcef").toFile();
                 builder.setInstallDir(installDir);
                 builder.getCefSettings().windowless_rendering_enabled = true;
                 builder.addJcefArgs("--disable-gpu", "--disable-gpu-compositing");
@@ -216,6 +244,26 @@ public final class BrowserEngine {
                 });
                 WebDisplayMod.LOGGER.info("WebDisplay Chromium runtime initialized.");
             } catch (Throwable error) {
+                // A partially initialized CEF runtime must not be leaked when
+                // createClient() or native initialization fails.
+                if (cefClient != null) {
+                    try {
+                        cefClient.dispose();
+                    } catch (Throwable cleanupError) {
+                        error.addSuppressed(cleanupError);
+                    } finally {
+                        cefClient = null;
+                    }
+                }
+                if (cefApp != null) {
+                    try {
+                        cefApp.dispose();
+                    } catch (Throwable cleanupError) {
+                        error.addSuppressed(cleanupError);
+                    } finally {
+                        cefApp = null;
+                    }
+                }
                 throw new IllegalStateException("Could not initialize JCEF. Check the native runtime download and Windows security settings.", error);
             }
         }, CEF_EXECUTOR).whenComplete((ignored, error) -> {
