@@ -47,8 +47,8 @@ public final class WebDisplayScreen extends Screen {
         addressField.setMaxLength(2048);
         addressField.setValue(configuredUrl.isBlank() ? "https://example.com" : configuredUrl);
 
-        int[] widths = {44, 58, 44, 52, 52};
-        String[] labels = {"Back", "Reload", "Stop", "載入", "清除"};
+        int[] widths = {52, 72, 52, 52, 52};
+        String[] labels = {"上一頁", "重新載入", "停止", "載入", "清除"};
         int total = 0;
         for (int width : widths) total += width;
         total += gap * (widths.length - 1);
