@@ -110,6 +110,10 @@ public final class WebDisplayClient implements ClientModInitializer {
                     && !player.isShiftKeyDown()
                     && level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display
                     && !display.getUrl().isBlank()) {
+                SurfacePoint point = surfacePoint(Minecraft.getInstance());
+                if (point != null) {
+                    beginDirectClick(point);
+                }
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
@@ -165,13 +169,7 @@ public final class WebDisplayClient implements ClientModInitializer {
         }
 
         if (mouseDown && !leftMouseWasDown && point != null) {
-            directClickDisplayKey = point.displayKey();
-            directClickX = point.x();
-            directClickY = point.y();
-            BrowserEngine.requestInputFocus(directClickDisplayKey);
-            BrowserEngine.sendMouseButton(
-                    directClickDisplayKey, 1, true, directClickX, directClickY, 0
-            );
+            beginDirectClick(point);
         } else if (mouseDown && leftMouseWasDown && point != null
                 && point.displayKey() == directClickDisplayKey) {
             directClickX = point.x();
@@ -181,6 +179,17 @@ public final class WebDisplayClient implements ClientModInitializer {
         }
 
         leftMouseWasDown = mouseDown;
+    }
+
+    private static void beginDirectClick(SurfacePoint point) {
+        directClickDisplayKey = point.displayKey();
+        directClickX = point.x();
+        directClickY = point.y();
+        BrowserEngine.requestInputFocus(directClickDisplayKey);
+        BrowserEngine.sendMouseButton(
+                directClickDisplayKey, 1, true, directClickX, directClickY, 0
+        );
+        leftMouseWasDown = true;
     }
 
     private static SurfacePoint surfacePoint(Minecraft client) {
