@@ -11,8 +11,8 @@
 - [x] Shutdown cleanup
 
 ## 0.3 — Browser interaction and persistence
-- [x] URL screen with Back / Reload / Stop / Load / Clear
-- [x] Mouse, click, drag, wheel, keyboard and typed-character forwarding
+- [x] URL configuration toolbar (no in-GUI browser preview)
+- [x] In-world block-surface mouse click and drag forwarding
 - [x] URL and owner persistence in block entity data
 - [x] Facing direction north/east/south/west
 - [x] Independent browser session and texture per display
@@ -30,6 +30,6 @@
 ## Remaining runtime verification
 - [ ] First-run JCEF native download on Windows 10/11 x64
 - [ ] Test singleplayer and dedicated-server URL synchronization
-- [ ] Test block facing, textures and GUI input in game
+- [ ] Test block facing, textures and direct surface input in game
 - [ ] Test memory/performance with multiple displays
 - [ ] Verify compatibility with websites using video, auth, forms and dynamic content
