@@ -111,7 +111,7 @@ public final class WebDisplayScreen extends Screen {
         // Return to the world after the server accepts the URL. The page is
         // displayed on the block face, never inside this configuration screen.
         WebDisplayClient.clearActiveScreen(this);
-        Minecraft.getInstance().setScreen(null);
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
     @Override
