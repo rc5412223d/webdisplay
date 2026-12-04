@@ -22,6 +22,8 @@ import tw.bols.webdisplay.network.DisplayUrlResultPayload;
 
 public final class WebDisplayClient implements ClientModInitializer {
     private static volatile WebDisplayScreen activeScreen;
+    // Keep the embedded Chromium runtime completely dormant until a display is used.
+    private static volatile boolean browserRuntimeActivated;
     private static boolean leftMouseWasDown;
     private static long directClickDisplayKey;
     private static int directClickX;
@@ -29,6 +31,10 @@ public final class WebDisplayClient implements ClientModInitializer {
 
     public static void setActiveScreen(WebDisplayScreen screen) {
         activeScreen = screen;
+    }
+
+    public static void activateBrowserRuntime() {
+        browserRuntimeActivated = true;
     }
 
     public static void clearActiveScreen(WebDisplayScreen screen) {
@@ -56,6 +62,7 @@ public final class WebDisplayClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(DisplayUrlResultPayload.TYPE, (payload, context) ->
                 Minecraft.getInstance().execute(() -> {
                     if (Minecraft.getInstance().level != null && payload.accepted()) {
+                        activateBrowserRuntime();
                         long key = BrowserEngine.displayKey(
                                 Minecraft.getInstance().level.dimension().toString(),
                                 payload.pos().asLong()
@@ -72,19 +79,27 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             releaseDirectClick();
-            BrowserEngine.closeAll();
+            if (browserRuntimeActivated) {
+                BrowserEngine.closeAll();
+                WebDisplayTexture.tick();
+            }
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             releaseDirectClick();
-            WebDisplayTexture.shutdown();
-            BrowserEngine.shutdown();
+            if (browserRuntimeActivated) {
+                WebDisplayTexture.shutdown();
+                BrowserEngine.shutdown();
+            }
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tickDirectSurfaceInput(client);
-            WebDisplayTexture.tick();
-            BrowserEngine.pruneIdleSessions();
+            // Do not touch JCEF/texture runtime during menu or world creation.
+            if (browserRuntimeActivated) {
+                WebDisplayTexture.tick();
+                BrowserEngine.pruneIdleSessions();
+            }
         });
 
         // A left-click on the rendered front face is browser input, not block mining.
@@ -105,6 +120,7 @@ public final class WebDisplayClient implements ClientModInitializer {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
+                activateBrowserRuntime();
                 WebDisplayScreen screen = new WebDisplayScreen(
                         hitResult.getBlockPos(),
                         level.dimension().toString(),
