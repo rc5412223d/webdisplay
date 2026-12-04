@@ -10,6 +10,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -80,6 +81,7 @@ public final class BrowserEngine {
             // failed session until the URL changes or the player explicitly retries.
             if (target != null && "failed".equals(target.state)) {
                 if (url.equals(target.requestedUrl)) {
+                    target.lastSeenNanos = System.nanoTime();
                     return target.startup;
                 }
 
@@ -177,8 +179,8 @@ public final class BrowserEngine {
         }
 
         runtimeStartup = CompletableFuture.runAsync(() -> {
-            String os = System.getProperty("os.name", "").toLowerCase();
-            String arch = System.getProperty("os.arch", "").toLowerCase();
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
             if (!os.startsWith("windows") || !(arch.equals("amd64") || arch.equals("x86_64"))) {
                 throw new IllegalStateException("The embedded browser currently supports Windows 10/11 x64 only.");
             }
@@ -282,6 +284,7 @@ public final class BrowserEngine {
             return;
         }
 
+        CefBrowser browser = null;
         try {
             CefClient client = cefClient;
             if (client == null) {
@@ -289,8 +292,8 @@ public final class BrowserEngine {
             }
 
             String url = session.requestedUrl;
-            CefBrowser browser = client.createBrowser(url, true, false);
-            if (browser.getRenderHandler() == null) {
+            browser = client.createBrowser(url, true, false);
+            if (browser == null || browser.getRenderHandler() == null) {
                 throw new IllegalStateException("JCEF did not create an off-screen render handler.");
             }
 
@@ -309,6 +312,17 @@ public final class BrowserEngine {
                 navigate(session, session.requestedUrl);
             }
         } catch (Throwable error) {
+            if (browser != null) {
+                try {
+                    if (browser.getRenderHandler() != null) {
+                        browser.getRenderHandler().setOnPaintListener(null);
+                    }
+                    browser.close(true);
+                } catch (Throwable cleanupError) {
+                    error.addSuppressed(cleanupError);
+                }
+            }
+            session.browser = null;
             session.state = "failed";
             session.uiMessage = "Browser error: " + rootMessage(error);
             session.initializationScheduled.set(false);
