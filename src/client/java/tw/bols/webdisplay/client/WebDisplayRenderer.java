@@ -53,6 +53,7 @@ public final class WebDisplayRenderer
         if (url == null || url.isBlank()) {
             BrowserEngine.close(state.displayKey);
         } else if (WebDisplayUrlPolicy.isAllowed(url)) {
+            WebDisplayClient.activateBrowserRuntime();
             BrowserEngine.open(state.displayKey, url);
         }
     }
