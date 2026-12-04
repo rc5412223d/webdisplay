@@ -27,6 +27,19 @@ jobs:
         with:
           gradle-version: '9.8.2'
 
+      - name: Validate JSON resources
+        shell: pwsh
+        run: |
+          $jsonFiles = Get-ChildItem -Path src -Recurse -File -Filter "*.json"
+          foreach ($file in $jsonFiles) {
+            try {
+              Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -ErrorAction Stop | Out-Null
+            } catch {
+              throw "Invalid JSON in $($file.FullName): $($_.Exception.Message)"
+            }
+          }
+          Write-Host "Validated $($jsonFiles.Count) JSON resource files."
+
       - name: Build mod
         run: gradle build
 
