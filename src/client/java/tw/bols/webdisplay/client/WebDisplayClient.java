@@ -142,7 +142,8 @@ public final class WebDisplayClient implements ClientModInitializer {
     }
 
     private static void tickDirectSurfaceInput(Minecraft client) {
-        if (client.level == null || client.player == null || client.gui.screen() != null) {
+        if (client.level == null || client.player == null || client.gui.screen() != null
+                || client.player.isShiftKeyDown()) {
             if (leftMouseWasDown) {
                 releaseDirectClick();
             }
