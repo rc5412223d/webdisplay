@@ -13,11 +13,16 @@
 ## 0.3 — Browser interaction and persistence
 - [x] URL configuration toolbar (no in-GUI browser preview)
 - [x] In-world block-surface mouse click and drag forwarding
+- [ ] In-world mouse wheel forwarding
+- [ ] In-world keyboard and Unicode text input forwarding (SDL / IME)
 - [x] URL and owner persistence in block entity data
 - [x] Facing direction north/east/south/west
 - [x] Independent browser session and texture per display
 - [x] Browser count limit, idle cleanup and disconnect cleanup
-- [x] Retry failed browser startup and prevent duplicate URL reload loops
+- [x] Retry failed browser startup only on explicit user action (prevent per-frame retry loops)
+- [x] Dispose partially initialized JCEF runtime after startup failure
+- [x] Use the Fabric game directory for JCEF runtime files
+- [x] Use thread-safe dynamic texture cache maps
 - [x] Block popups and non-HTTP(S) main-frame navigation
 
 ## 0.4 — Multiplayer
