@@ -13,8 +13,8 @@
 ## 0.3 — Browser interaction and persistence
 - [x] URL configuration toolbar (no in-GUI browser preview)
 - [x] In-world block-surface mouse click and drag forwarding
-- [ ] In-world mouse wheel forwarding
-- [ ] In-world keyboard and Unicode text input forwarding (SDL / IME)
+- [x] In-world mouse wheel forwarding from the focused screen surface
+- [x] In-world keyboard, Unicode text and SDL IME preedit forwarding
 - [x] URL and owner persistence in block entity data
 - [x] Facing direction north/east/south/west
 - [x] Independent browser session and texture per display
@@ -35,6 +35,6 @@
 ## Remaining runtime verification
 - [ ] First-run JCEF native download on Windows 10/11 x64
 - [ ] Test singleplayer and dedicated-server URL synchronization
-- [ ] Test block facing, textures and direct surface input in game
+- [ ] Test block facing, textures, wheel / keyboard input and SDL IME composition in game
 - [ ] Test memory/performance with multiple displays
 - [ ] Verify compatibility with websites using video, auth, forms and dynamic content

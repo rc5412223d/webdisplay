@@ -2,6 +2,10 @@ package tw.bols.webdisplay.browser;
 
 import java.awt.Component;
 import java.awt.EventQueue;
+import java.awt.event.InputMethodEvent;
+import java.awt.font.TextHitInfo;
+import java.text.AttributedCharacterIterator;
+import java.text.AttributedString;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -458,6 +462,24 @@ public final class BrowserEngine {
         });
     }
 
+    /**
+     * Adjusts the focused browser zoom level without reading CEF UI-thread state.
+     * The last value is tracked per browser session and clamped to a safe range.
+     */
+    public static void adjustZoom(long displayKey, double delta) {
+        if (!Double.isFinite(delta) || delta == 0.0D) {
+            return;
+        }
+        runOnCef(displayKey, session -> {
+            double next = Math.max(-3.0D, Math.min(4.0D, session.zoomLevel + delta));
+            if (next != session.zoomLevel) {
+                session.zoomLevel = next;
+                session.browser.setZoomLevel(next);
+                session.uiMessage = "Browser zoom: " + Math.round(Math.pow(1.2D, next) * 100.0D) + "%";
+            }
+        });
+    }
+
     public static void requestInputFocus(long displayKey) {
         dispatchToBrowser(displayKey, component -> {
             BrowserSession session = SESSIONS.get(displayKey);
@@ -565,6 +587,27 @@ public final class BrowserEngine {
                     toAwtModifiers(modifiers), KeyEvent.VK_UNDEFINED, character
             )));
         }
+    }
+
+    /**
+     * Forwards SDL composition updates to the off-screen browser component.
+     * Committed Unicode text is delivered separately through CharacterEvent.
+     */
+    public static void sendPreedit(long key, String text, int caretPosition) {
+        String composingText = text == null ? "" : text;
+        dispatchToBrowser(key, component -> {
+            AttributedCharacterIterator iterator = new AttributedString(composingText).getIterator();
+            int caretIndex = Math.max(0, Math.min(caretPosition, composingText.length()));
+            TextHitInfo caret = TextHitInfo.leading(caretIndex);
+            component.dispatchEvent(new InputMethodEvent(
+                    component,
+                    InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    iterator,
+                    0,
+                    caret,
+                    null
+            ));
+        });
     }
 
     private static void dispatchToBrowser(long key, Consumer<Component> event) {
@@ -722,6 +765,7 @@ public final class BrowserEngine {
         private volatile String currentUrl = "";
         private volatile String state = "not_started";
         private volatile String uiMessage = "Waiting for browser startup.";
+        private volatile double zoomLevel;
         private volatile long lastSeenNanos = System.nanoTime();
 
         private BrowserSession(long displayKey) {
