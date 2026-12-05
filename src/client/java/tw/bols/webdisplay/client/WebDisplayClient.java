@@ -232,10 +232,11 @@ public final class WebDisplayClient implements ClientModInitializer {
         double localY = hit.getLocation().y - pos.getY();
         double localZ = hit.getLocation().z - pos.getZ();
         double horizontal = switch (facing) {
-            case SOUTH -> 1.0D - localX;
-            case EAST -> localZ;
-            case WEST -> 1.0D - localZ;
-            default -> localX;
+            case NORTH -> 1.0D - localX;
+            case SOUTH -> localX;
+            case EAST -> 1.0D - localZ;
+            case WEST -> localZ;
+            default -> 1.0D - localX;
         };
         double localU = horizontal;
         double localV = 1.0D - localY;

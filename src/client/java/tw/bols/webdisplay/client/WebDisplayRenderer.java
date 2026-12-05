@@ -108,10 +108,10 @@ public final class WebDisplayRenderer
 
     private static float[] point(Direction facing, float x, float y) {
         return switch (facing) {
-            case EAST -> new float[]{1.002F, y, x};
-            case SOUTH -> new float[]{1.0F - x, y, 1.002F};
-            case WEST -> new float[]{-0.002F, y, 1.0F - x};
-            default -> new float[]{x, y, -0.002F};
+            case EAST -> new float[]{1.002F, y, 1.0F - x};
+            case SOUTH -> new float[]{x, y, 1.002F};
+            case WEST -> new float[]{-0.002F, y, x};
+            default -> new float[]{1.0F - x, y, -0.002F};
         };
     }
 }

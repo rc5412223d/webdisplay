@@ -27,20 +27,20 @@ public final class WebDisplayBlock extends HorizontalDirectionalBlock implements
      */
     public static Direction screenRight(Direction facing) {
         return switch (facing) {
-            case NORTH -> Direction.EAST;
-            case SOUTH -> Direction.WEST;
-            case EAST -> Direction.SOUTH;
-            case WEST -> Direction.NORTH;
-            default -> Direction.EAST;
+            case NORTH -> Direction.WEST;
+            case SOUTH -> Direction.EAST;
+            case EAST -> Direction.NORTH;
+            case WEST -> Direction.SOUTH;
+            default -> Direction.WEST;
         };
     }
 
     public static int screenColumnOffset(Direction facing, BlockPos tilePos, BlockPos origin) {
         return switch (facing) {
-            case NORTH -> tilePos.getX() - origin.getX();
-            case SOUTH -> origin.getX() - tilePos.getX();
-            case EAST -> tilePos.getZ() - origin.getZ();
-            case WEST -> origin.getZ() - tilePos.getZ();
+            case NORTH -> origin.getX() - tilePos.getX();
+            case SOUTH -> tilePos.getX() - origin.getX();
+            case EAST -> origin.getZ() - tilePos.getZ();
+            case WEST -> tilePos.getZ() - origin.getZ();
             default -> 0;
         };
     }
