@@ -133,6 +133,43 @@ public final class WebDisplayBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    /**
+     * Disbands the entire screen if one of its tiles is removed by a player.
+     * The root keeps its URL as a usable single-block display when a child
+     * tile is removed. Every surviving child is detached so it cannot later
+     * attach itself to an unrelated block placed at the old root position.
+     */
+    public void disbandGroupForRemoval(BlockPos removedPos) {
+        WebDisplayBlockEntity root = getRootDisplay();
+        BlockPos origin = root.getBlockPos();
+        int width = root.groupWidth;
+        int height = root.groupHeight;
+
+        Direction facing = root.getBlockState().getValue(WebDisplayBlock.FACING);
+        Direction right = WebDisplayBlock.screenRight(facing);
+
+        for (int row = 0; row < height; row++) {
+            for (int column = 0; column < width; column++) {
+                BlockPos tilePos = origin.relative(right, column).above(row);
+                if (tilePos.equals(removedPos) || tilePos.equals(origin)) {
+                    continue;
+                }
+
+                BlockEntity found = level == null ? null : level.getBlockEntity(tilePos);
+                if (found instanceof WebDisplayBlockEntity tile
+                        && origin.equals(tile.groupOrigin)) {
+                    tile.clearGroupLink();
+                }
+            }
+        }
+
+        if (!origin.equals(removedPos)) {
+            root.groupWidth = 1;
+            root.groupHeight = 1;
+            root.setChanged();
+        }
+    }
+
     public static void validateDimensions(int width, int height) {
         if (width < 1 || width > MAX_SCREEN_WIDTH
                 || height < 1 || height > MAX_SCREEN_HEIGHT

@@ -37,6 +37,7 @@
 - [x] Server validation that all tiles exist and share the same facing
 - [x] One shared browser session with per-tile UV cropping
 - [x] Map clicks and drags from every tile into full-screen browser coordinates
+- [x] Disband links when a screen tile is removed by a player
 
 ## Remaining runtime verification
 - [ ] First-run JCEF native download on Windows 10/11 x64

@@ -2,6 +2,7 @@ package tw.bols.webdisplay;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.Level;
 
 public final class WebDisplayBlock extends HorizontalDirectionalBlock implements EntityBlock {
     public WebDisplayBlock(BlockBehaviour.Properties properties) {
@@ -61,6 +63,15 @@ public final class WebDisplayBlock extends HorizontalDirectionalBlock implements
     @Override
     public BlockState mirror(BlockState state, Mirror mirror) {
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide()
+                && level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display) {
+            display.disbandGroupForRemoval(pos);
+        }
+        return super.playerWillDestroy(level, pos, state, player);
     }
 
     @Override
