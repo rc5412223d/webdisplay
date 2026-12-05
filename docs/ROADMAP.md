@@ -32,9 +32,16 @@
 - [x] Block entity URL synchronization to tracking clients
 - [x] Client-local Chromium rendering from synchronized URLs
 
+## 0.5 — Multi-block screens
+- [x] Configure a rectangular screen up to 8 × 8 tiles (64 blocks total)
+- [x] Server validation that all tiles exist and share the same facing
+- [x] One shared browser session with per-tile UV cropping
+- [x] Map clicks and drags from every tile into full-screen browser coordinates
+
 ## Remaining runtime verification
 - [ ] First-run JCEF native download on Windows 10/11 x64
 - [ ] Test singleplayer and dedicated-server URL synchronization
-- [ ] Test block facing, textures, wheel / keyboard input and SDL IME composition in game
+- [ ] Test single-block and multi-block rendering, all four facings, tile UV cropping and input coordinate mapping
+- [ ] Test wheel / keyboard input and SDL IME composition in game
 - [ ] Test memory/performance with multiple displays
 - [ ] Verify compatibility with websites using video, auth, forms and dynamic content

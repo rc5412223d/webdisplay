@@ -19,6 +19,30 @@ public final class WebDisplayBlock extends HorizontalDirectionalBlock implements
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
+    /**
+     * Screen-space right for a player looking directly at the configured face.
+     * The bottom-left tile is the root/origin of a rectangular screen.
+     */
+    public static Direction screenRight(Direction facing) {
+        return switch (facing) {
+            case NORTH -> Direction.EAST;
+            case SOUTH -> Direction.WEST;
+            case EAST -> Direction.SOUTH;
+            case WEST -> Direction.NORTH;
+            default -> Direction.EAST;
+        };
+    }
+
+    public static int screenColumnOffset(Direction facing, BlockPos tilePos, BlockPos origin) {
+        return switch (facing) {
+            case NORTH -> tilePos.getX() - origin.getX();
+            case SOUTH -> origin.getX() - tilePos.getX();
+            case EAST -> tilePos.getZ() - origin.getZ();
+            case WEST -> origin.getZ() - tilePos.getZ();
+            default -> 0;
+        };
+    }
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING);

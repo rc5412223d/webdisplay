@@ -129,17 +129,21 @@ public final class WebDisplayClient implements ClientModInitializer {
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
                 BrowserInputBridge.clearFocus();
                 activateBrowserRuntime();
-                String configuredUrl = display.getUrl();
+                WebDisplayBlockEntity root = display.getRootDisplay();
+                BlockPos rootPos = root.getBlockPos();
+                String configuredUrl = root.getUrl();
                 if (!configuredUrl.isBlank()) {
                     long displayKey = BrowserEngine.displayKey(
-                            level.dimension().toString(), hitResult.getBlockPos().asLong()
+                            level.dimension().toString(), rootPos.asLong()
                     );
                     BrowserEngine.retryFailed(displayKey, configuredUrl);
                 }
                 WebDisplayScreen screen = new WebDisplayScreen(
-                        hitResult.getBlockPos(),
+                        rootPos,
                         level.dimension().toString(),
-                        configuredUrl
+                        configuredUrl,
+                        root.getGroupWidth(),
+                        root.getGroupHeight()
                 );
                 setActiveScreen(screen);
                 Minecraft.getInstance().gui.setScreen(screen);
@@ -208,12 +212,18 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         BlockPos pos = hit.getBlockPos();
         if (!client.level.getBlockState(pos).is(ModBlocks.WEB_DISPLAY)
-                || !(client.level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display)
-                || display.getUrl().isBlank()) {
+                || !(client.level.getBlockEntity(pos) instanceof WebDisplayBlockEntity display)) {
             return null;
         }
 
-        Direction facing = client.level.getBlockState(pos).getValue(WebDisplayBlock.FACING);
+        WebDisplayBlockEntity root = display.getRootDisplay();
+        String url = root.getUrl();
+        if (url.isBlank()) {
+            return null;
+        }
+
+        BlockPos origin = root.getBlockPos();
+        Direction facing = root.getBlockState().getValue(WebDisplayBlock.FACING);
         if (hit.getDirection() != facing) {
             return null;
         }
@@ -227,16 +237,25 @@ public final class WebDisplayClient implements ClientModInitializer {
             case WEST -> 1.0D - localZ;
             default -> localX;
         };
-
-        // Match the inset rectangle used by WebDisplayRenderer (1/16 block margin).
-        double u = (horizontal - 0.0625D) / 0.875D;
-        double v = (0.9375D - localY) / 0.875D;
-        if (u < 0.0D || u > 1.0D || v < 0.0D || v > 1.0D) {
+        double localU = horizontal;
+        double localV = 1.0D - localY;
+        if (localU < 0.0D || localU > 1.0D || localV < 0.0D || localV > 1.0D) {
             return null;
         }
 
+        int column = WebDisplayBlock.screenColumnOffset(facing, pos, origin);
+        int row = pos.getY() - origin.getY();
+        int width = root.getGroupWidth();
+        int height = root.getGroupHeight();
+        if (column < 0 || column >= width || row < 0 || row >= height) {
+            return null;
+        }
+
+        // Convert the hit on one physical tile into coordinates over the complete browser surface.
+        double u = (column + localU) / width;
+        double v = (height - row - 1 + localV) / height;
         long key = BrowserEngine.displayKey(
-                client.level.dimension().toString(), pos.asLong()
+                client.level.dimension().toString(), origin.asLong()
         );
         int x = (int) Math.round(u * (BrowserEngine.VIEW_WIDTH - 1));
         int y = (int) Math.round(v * (BrowserEngine.VIEW_HEIGHT - 1));
