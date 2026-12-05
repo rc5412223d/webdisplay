@@ -462,6 +462,24 @@ public final class BrowserEngine {
         });
     }
 
+    /**
+     * Adjusts the focused browser zoom level without reading CEF UI-thread state.
+     * The last value is tracked per browser session and clamped to a safe range.
+     */
+    public static void adjustZoom(long displayKey, double delta) {
+        if (!Double.isFinite(delta) || delta == 0.0D) {
+            return;
+        }
+        runOnCef(displayKey, session -> {
+            double next = Math.max(-3.0D, Math.min(4.0D, session.zoomLevel + delta));
+            if (next != session.zoomLevel) {
+                session.zoomLevel = next;
+                session.browser.setZoomLevel(next);
+                session.uiMessage = "Browser zoom: " + Math.round(Math.pow(1.2D, next) * 100.0D) + "%";
+            }
+        });
+    }
+
     public static void requestInputFocus(long displayKey) {
         dispatchToBrowser(displayKey, component -> {
             BrowserSession session = SESSIONS.get(displayKey);
@@ -747,6 +765,7 @@ public final class BrowserEngine {
         private volatile String currentUrl = "";
         private volatile String state = "not_started";
         private volatile String uiMessage = "Waiting for browser startup.";
+        private volatile double zoomLevel;
         private volatile long lastSeenNanos = System.nanoTime();
 
         private BrowserSession(long displayKey) {

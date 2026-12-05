@@ -107,12 +107,22 @@ public final class BrowserInputBridge {
             return false;
         }
 
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.hasControlDown()) {
+            // Ctrl + wheel follows the browser convention: up zooms in, down zooms out.
+            BrowserEngine.adjustZoom(focusedDisplayKey, verticalAmount > 0.0D ? 0.25D : -0.25D);
+            return true;
+        }
+
+        // Shift + wheel is a deliberate, faster vertical page scroll. Do not pass
+        // Shift through to AWT because some browser backends interpret it as horizontal scroll.
+        double amount = minecraft.hasShiftDown() ? verticalAmount * 4.0D : verticalAmount;
         BrowserEngine.sendMouseWheel(
                 focusedDisplayKey,
                 pointerX,
                 pointerY,
-                verticalAmount,
-                currentModifiers()
+                amount,
+                0
         );
         return true;
     }

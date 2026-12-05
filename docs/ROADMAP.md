@@ -35,6 +35,6 @@
 ## Remaining runtime verification
 - [ ] First-run JCEF native download on Windows 10/11 x64
 - [ ] Test singleplayer and dedicated-server URL synchronization
-- [ ] Test block facing, textures and direct surface input in game
+- [ ] Test block facing, textures, wheel / keyboard input and SDL IME composition in game
 - [ ] Test memory/performance with multiple displays
 - [ ] Verify compatibility with websites using video, auth, forms and dynamic content
