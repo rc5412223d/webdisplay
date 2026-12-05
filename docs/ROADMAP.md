@@ -13,8 +13,8 @@
 ## 0.3 — Browser interaction and persistence
 - [x] URL configuration toolbar (no in-GUI browser preview)
 - [x] In-world block-surface mouse click and drag forwarding
-- [ ] In-world mouse wheel forwarding
-- [ ] In-world keyboard and Unicode text input forwarding (SDL / IME)
+- [x] In-world mouse wheel forwarding from the focused screen surface
+- [x] In-world keyboard, Unicode text and SDL IME preedit forwarding
 - [x] URL and owner persistence in block entity data
 - [x] Facing direction north/east/south/west
 - [x] Independent browser session and texture per display

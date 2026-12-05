@@ -2,6 +2,10 @@ package tw.bols.webdisplay.browser;
 
 import java.awt.Component;
 import java.awt.EventQueue;
+import java.awt.event.InputMethodEvent;
+import java.awt.font.TextHitInfo;
+import java.text.AttributedCharacterIterator;
+import java.text.AttributedString;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -565,6 +569,27 @@ public final class BrowserEngine {
                     toAwtModifiers(modifiers), KeyEvent.VK_UNDEFINED, character
             )));
         }
+    }
+
+    /**
+     * Forwards SDL composition updates to the off-screen browser component.
+     * Committed Unicode text is delivered separately through CharacterEvent.
+     */
+    public static void sendPreedit(long key, String text, int caretPosition) {
+        String composingText = text == null ? "" : text;
+        dispatchToBrowser(key, component -> {
+            AttributedCharacterIterator iterator = new AttributedString(composingText).getIterator();
+            int caretIndex = Math.max(0, Math.min(caretPosition, composingText.length()));
+            TextHitInfo caret = TextHitInfo.leading(caretIndex);
+            component.dispatchEvent(new InputMethodEvent(
+                    component,
+                    InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    iterator,
+                    0,
+                    caret,
+                    null
+            ));
+        });
     }
 
     private static void dispatchToBrowser(long key, Consumer<Component> event) {

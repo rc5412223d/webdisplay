@@ -18,6 +18,7 @@ import tw.bols.webdisplay.ModBlocks;
 import tw.bols.webdisplay.WebDisplayBlock;
 import tw.bols.webdisplay.WebDisplayBlockEntity;
 import tw.bols.webdisplay.browser.BrowserEngine;
+import tw.bols.webdisplay.client.input.BrowserInputBridge;
 import tw.bols.webdisplay.network.DisplayUrlResultPayload;
 
 public final class WebDisplayClient implements ClientModInitializer {
@@ -79,6 +80,7 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             releaseDirectClick();
+            BrowserInputBridge.clearFocus();
             if (browserRuntimeActivated) {
                 BrowserEngine.closeAll();
                 WebDisplayTexture.tick();
@@ -87,6 +89,7 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             releaseDirectClick();
+            BrowserInputBridge.clearFocus();
             if (browserRuntimeActivated) {
                 WebDisplayTexture.shutdown();
                 BrowserEngine.shutdown();
@@ -124,6 +127,7 @@ public final class WebDisplayClient implements ClientModInitializer {
             if (level.isClientSide()
                     && level.getBlockState(hitResult.getBlockPos()).is(ModBlocks.WEB_DISPLAY)
                     && level.getBlockEntity(hitResult.getBlockPos()) instanceof WebDisplayBlockEntity display) {
+                BrowserInputBridge.clearFocus();
                 activateBrowserRuntime();
                 String configuredUrl = display.getUrl();
                 if (!configuredUrl.isBlank()) {
@@ -148,6 +152,9 @@ public final class WebDisplayClient implements ClientModInitializer {
     private static void tickDirectSurfaceInput(Minecraft client) {
         if (client.level == null || client.player == null || client.gui.screen() != null
                 || client.player.isShiftKeyDown()) {
+            if (client.gui.screen() != null) {
+                BrowserInputBridge.clearFocus();
+            }
             if (leftMouseWasDown) {
                 releaseDirectClick();
             }
@@ -160,6 +167,7 @@ public final class WebDisplayClient implements ClientModInitializer {
 
         SurfacePoint point = surfacePoint(client);
         if (point != null) {
+            BrowserInputBridge.updatePointer(point.displayKey(), point.x(), point.y());
             BrowserEngine.touch(point.displayKey());
             boolean draggingThisDisplay = mouseDown && leftMouseWasDown
                     && point.displayKey() == directClickDisplayKey;
@@ -185,7 +193,7 @@ public final class WebDisplayClient implements ClientModInitializer {
         directClickDisplayKey = point.displayKey();
         directClickX = point.x();
         directClickY = point.y();
-        BrowserEngine.requestInputFocus(directClickDisplayKey);
+        BrowserInputBridge.focus(directClickDisplayKey, directClickX, directClickY);
         BrowserEngine.sendMouseButton(
                 directClickDisplayKey, 1, true, directClickX, directClickY, 0
         );
