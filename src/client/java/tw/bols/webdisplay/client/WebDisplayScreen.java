@@ -25,12 +25,16 @@ public final class WebDisplayScreen extends Screen {
     private EditBox addressField;
     private String statusMessage = "網頁會顯示在世界中的螢幕方塊表面。";
     private String configuredUrl;
+    private final int screenWidth;
+    private final int screenHeight;
 
-    public WebDisplayScreen(BlockPos displayPos, String dimensionId, String initialUrl) {
+    public WebDisplayScreen(BlockPos displayPos, String dimensionId, String initialUrl, int screenWidth, int screenHeight) {
         super(Component.translatable("gui.webdisplay.title"));
         this.displayPos = displayPos.immutable();
         this.displayKey = BrowserEngine.displayKey(dimensionId, displayPos.asLong());
         this.configuredUrl = initialUrl == null ? "" : initialUrl;
+        this.screenWidth = Math.max(1, Math.min(8, screenWidth));
+        this.screenHeight = Math.max(1, Math.min(8, screenHeight));
     }
 
     @Override
@@ -90,7 +94,7 @@ public final class WebDisplayScreen extends Screen {
         }
 
         statusMessage = "正在等待伺服器確認網址……";
-        ClientPlayNetworking.send(new SetDisplayUrlPayload(displayPos, url));
+        ClientPlayNetworking.send(new SetDisplayUrlPayload(displayPos, url, screenWidth, screenHeight));
     }
 
     public void onServerResult(BlockPos pos, boolean accepted, String message, String url) {
