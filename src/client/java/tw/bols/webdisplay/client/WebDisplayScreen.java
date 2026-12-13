@@ -25,20 +25,25 @@ public final class WebDisplayScreen extends Screen {
     private EditBox addressField;
     private String statusMessage = "網頁會顯示在世界中的螢幕方塊表面。";
     private String configuredUrl;
+    private int screenWidth;
+    private int screenHeight;
 
-    public WebDisplayScreen(BlockPos displayPos, String dimensionId, String initialUrl) {
+    public WebDisplayScreen(BlockPos displayPos, String dimensionId, String initialUrl, int screenWidth, int screenHeight) {
         super(Component.translatable("gui.webdisplay.title"));
         this.displayPos = displayPos.immutable();
         this.displayKey = BrowserEngine.displayKey(dimensionId, displayPos.asLong());
         this.configuredUrl = initialUrl == null ? "" : initialUrl;
+        this.screenWidth = Math.max(1, Math.min(8, screenWidth));
+        this.screenHeight = Math.max(1, Math.min(8, screenHeight));
     }
 
     @Override
     protected void init() {
         int margin = 18;
         int gap = 5;
-        int fieldY = this.height / 2 - 34;
-        int buttonY = fieldY + 29;
+        int fieldY = this.height / 2 - 48;
+        int buttonY = fieldY + 27;
+        int sizeButtonY = buttonY + 25;
 
         addressField = addRenderableWidget(new EditBox(
                 this.font, margin, fieldY, Math.max(90, this.width - margin * 2), 20,
@@ -79,7 +84,41 @@ public final class WebDisplayScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(labels[4]), button -> requestUrl(true))
                 .bounds(x, buttonY, widths[4], 20).build());
 
+        int sizeButtonWidth = 68;
+        int sizeGap = 6;
+        int sizeTotal = sizeButtonWidth * 4 + sizeGap * 3;
+        int sizeX = (this.width - sizeTotal) / 2;
+        addRenderableWidget(Button.builder(Component.literal("寬度 −"), button -> changeWidth(-1))
+                .bounds(sizeX, sizeButtonY, sizeButtonWidth, 20).build());
+        sizeX += sizeButtonWidth + sizeGap;
+        addRenderableWidget(Button.builder(Component.literal("寬度 +"), button -> changeWidth(1))
+                .bounds(sizeX, sizeButtonY, sizeButtonWidth, 20).build());
+        sizeX += sizeButtonWidth + sizeGap;
+        addRenderableWidget(Button.builder(Component.literal("高度 −"), button -> changeHeight(-1))
+                .bounds(sizeX, sizeButtonY, sizeButtonWidth, 20).build());
+        sizeX += sizeButtonWidth + sizeGap;
+        addRenderableWidget(Button.builder(Component.literal("高度 +"), button -> changeHeight(1))
+                .bounds(sizeX, sizeButtonY, sizeButtonWidth, 20).build());
+
         setInitialFocus(addressField);
+    }
+
+    private void changeWidth(int delta) {
+        int nextWidth = Math.max(1, Math.min(8, screenWidth + delta));
+        if ((long) nextWidth * screenHeight > 64) {
+            statusMessage = "螢幕最多只能使用 64 個方塊。";
+            return;
+        }
+        screenWidth = nextWidth;
+    }
+
+    private void changeHeight(int delta) {
+        int nextHeight = Math.max(1, Math.min(8, screenHeight + delta));
+        if ((long) screenWidth * nextHeight > 64) {
+            statusMessage = "螢幕最多只能使用 64 個方塊。";
+            return;
+        }
+        screenHeight = nextHeight;
     }
 
     private void requestUrl(boolean clear) {
@@ -90,7 +129,7 @@ public final class WebDisplayScreen extends Screen {
         }
 
         statusMessage = "正在等待伺服器確認網址……";
-        ClientPlayNetworking.send(new SetDisplayUrlPayload(displayPos, url));
+        ClientPlayNetworking.send(new SetDisplayUrlPayload(displayPos, url, screenWidth, screenHeight));
     }
 
     public void onServerResult(BlockPos pos, boolean accepted, String message, String url) {
@@ -132,7 +171,7 @@ public final class WebDisplayScreen extends Screen {
         int panelWidth = Math.min(this.width - 20, 520);
         int panelLeft = (this.width - panelWidth) / 2;
         int panelTop = this.height / 2 - 78;
-        int panelBottom = this.height / 2 + 42;
+        int panelBottom = this.height / 2 + 69;
 
         graphics.fill(panelLeft - 10, panelTop - 10, panelLeft + panelWidth + 10,
                 panelBottom + 10, 0xE6101724);
@@ -145,6 +184,13 @@ public final class WebDisplayScreen extends Screen {
                 this.width / 2,
                 panelTop + 23,
                 0xFFB8C6D9
+        );
+        graphics.centeredText(
+                this.font,
+                Component.literal("目前尺寸：" + screenWidth + " × " + screenHeight + " 格（請先在世界中擺好完整矩形）"),
+                this.width / 2,
+                panelTop + 49,
+                0xFF9FE3E8
         );
         graphics.centeredText(
                 this.font,
