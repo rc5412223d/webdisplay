@@ -42,11 +42,31 @@ public final class WebDisplayRenderer
                 blockEntity, state, partialTicks, cameraPosition, breakProgress
         );
 
+        WebDisplayBlockEntity root = blockEntity.getRootDisplay();
+        var origin = root.getBlockPos();
         state.displayKey = BrowserEngine.displayKey(
                 blockEntity.getLevel().dimension().toString(),
-                blockEntity.getBlockPos().asLong()
+                origin.asLong()
         );
         state.facing = blockEntity.getBlockState().getValue(WebDisplayBlock.FACING);
+
+        int width = root.getGroupWidth();
+        int height = root.getGroupHeight();
+        int column = WebDisplayBlock.screenColumnOffset(
+                state.facing, blockEntity.getBlockPos(), origin
+        );
+        int row = blockEntity.getBlockPos().getY() - origin.getY();
+        if (column < 0 || column >= width || row < 0 || row >= height) {
+            state.u0 = 0.0F;
+            state.v0 = 0.0F;
+            state.u1 = 1.0F;
+            state.v1 = 1.0F;
+        } else {
+            state.u0 = (float) column / width;
+            state.u1 = (float) (column + 1) / width;
+            state.v0 = (float) (height - row - 1) / height;
+            state.v1 = (float) (height - row) / height;
+        }
 
         String url = blockEntity.getUrl();
         if (url == null || url.isBlank()) {
@@ -81,25 +101,25 @@ public final class WebDisplayRenderer
 
                     float[] p0 = point(facing, LEFT, TOP);
                     vertices.addVertex(matrix, p0[0], p0[1], p0[2])
-                            .setColor(-1).setUv(0.0F, 0.0F)
+                            .setColor(-1).setUv(state.u0, state.v0)
                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
                             .setNormal(pose, normalX, 0.0F, normalZ);
 
                     float[] p1 = point(facing, RIGHT, TOP);
                     vertices.addVertex(matrix, p1[0], p1[1], p1[2])
-                            .setColor(-1).setUv(1.0F, 0.0F)
+                            .setColor(-1).setUv(state.u1, state.v0)
                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
                             .setNormal(pose, normalX, 0.0F, normalZ);
 
                     float[] p2 = point(facing, RIGHT, BOTTOM);
                     vertices.addVertex(matrix, p2[0], p2[1], p2[2])
-                            .setColor(-1).setUv(1.0F, 1.0F)
+                            .setColor(-1).setUv(state.u1, state.v1)
                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
                             .setNormal(pose, normalX, 0.0F, normalZ);
 
                     float[] p3 = point(facing, LEFT, BOTTOM);
                     vertices.addVertex(matrix, p3[0], p3[1], p3[2])
-                            .setColor(-1).setUv(0.0F, 1.0F)
+                            .setColor(-1).setUv(state.u0, state.v1)
                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT)
                             .setNormal(pose, normalX, 0.0F, normalZ);
                 }
